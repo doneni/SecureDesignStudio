@@ -227,6 +227,8 @@ Undo/Redo and native/autosave reload. A General-tab link makes recorded data
 discoverable without turning inferred retention into a storage claim.
 File-menu checks place **Design with AI** directly after Open, remove the former
 Model entry, and verify keyboard activation and focus return to File.
+Switching tasks inside the open inspector keeps focus on the task buttons;
+the inspector tab must not take focus before the next keyboard activation.
 It verifies Vite loads `/shared/designContract.ts` without any `/api/` source
 requests; the harness continues to reject every genuine API request.
 Configured `test:assistant:production` additionally exercises actual production

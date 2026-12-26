@@ -347,11 +347,17 @@ export function registerDesignerContracts({ getHarness }) {
         await page.keyboard.press("Escape");
         assert.equal(await designer.isVisible(), true, "Closing the toolbar menu must leave Design with AI open");
         await page.getByRole("button", { name: "Zoom out", exact: true }).click();
-        await assistant.getByRole("button", { name: "AI Analysis", exact: true }).click();
+        const analysisTask = assistant.getByRole("button", { name: "AI Analysis", exact: true });
+        await analysisTask.click();
         await designer.waitFor({ state: "hidden" });
+        assert.ok(await analysisTask.evaluate(async button => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return button.ownerDocument.activeElement === button;
+        }), "Switching tasks in the open inspector must not move focus back to its outer tab");
         await designTab.focus();
         await page.keyboard.press("Enter");
         await designer.waitFor();
+        assert.equal(await designTab.getAttribute("aria-pressed"), "true");
         assert.equal(await designer.getByLabel("What would you like to design or change?").isVisible(), true,
           "Switching Assistant tabs keeps the wizard step");
         await page.getByRole("button", { name: "Close inspector", exact: true }).click();

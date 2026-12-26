@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, mkdir, readFile, writeFile, copyFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, copyFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -194,25 +194,31 @@ test("public package sources CLI: fixed own-root inputs, no dependencies or muta
     bytes.set(path, text);
     await writeFile(resolve(root, path), text);
   }
-  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: tmpdir(), encoding: "utf8" });
-  const success = run();
-  assert.equal(success.status, 0, success.stderr);
-  assert.equal(JSON.parse(success.stdout).runtimePackages, 1);
+  const alias = resolve(root, "aliased-scripts");
+  await symlink(resolve(root, "scripts"), alias, process.platform === "win32" ? "junction" : "dir");
+  const run = (entry, ...args) => spawnSync(process.execPath, [entry, ...args], { cwd: tmpdir(), encoding: "utf8" });
+  for (const entry of [script, resolve(alias, "check-public-package-sources.mjs")]) {
+    const success = run(entry);
+    assert.ifError(success.error);
+    assert.equal(success.status, 0, success.stderr);
+    assert.ok(success.stdout.trim(), "Successful CLI invocation must emit a JSON report");
+    assert.deepEqual(JSON.parse(success.stdout), { status: "passed", lockfiles: 2, runtimePackages: 1 });
+  }
   for (const [path, text] of bytes) assert.equal(await readFile(resolve(root, path), "utf8"), text);
-  assert.equal(run("--unknown").status, 1);
+  assert.equal(run(script, "--unknown").status, 1);
   input.apiLock.packages[packagePath].resolved = "https://secret:credential@private.example/archive.tgz";
   await writeFile(resolve(root, paths.apiLock), JSON.stringify(input.apiLock));
-  const denied = run();
+  const denied = run(script);
   assert.equal(denied.status, 1);
   assert.match(denied.stderr, /omit every registry resolved/);
   assert.doesNotMatch(denied.stderr, /credential|private\.example/);
   await writeFile(resolve(root, paths.apiLock), '{"secret":"credential",');
-  const malformed = run();
+  const malformed = run(script);
   assert.equal(malformed.status, 1);
   assert.match(malformed.stderr, /Invalid JSON/);
   assert.doesNotMatch(malformed.stderr, /credential/);
   await rm(resolve(root, paths.apiLock));
-  const missing = run();
+  const missing = run(script);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Cannot read package policy input \(ENOENT\): api\/package-lock\.json/);
 });

@@ -1,5 +1,5 @@
+import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
@@ -167,7 +167,10 @@ export function validatePublicPackageSources({ rootManifest, rootLock, apiManife
   return { status: "passed", lockfiles: 2, runtimePackages: entries.size };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node 22 before 22.18 lacks import.meta.main. Its ESM URL can be canonical
+// even when argv names the same script through a symlink (e.g. /var on macOS).
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1])
+    && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))) {
   try {
     if (process.argv.length !== 2) fail("Usage: node scripts/check-public-package-sources.mjs");
     const root = new URL("../", import.meta.url);
