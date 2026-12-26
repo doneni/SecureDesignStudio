@@ -424,10 +424,10 @@ export function DesignAssistantPanel({
   const contextSummary = activeScenario
     ? `${activeScenario.name} · ${context?.nodes.length ?? 0} nodes · ${context?.edges.length ?? 0} flows`
     : "No active scenario";
-  const selectMode = (candidate: PanelMode) => {
+  const selectMode = (candidate: PanelMode, options?: { focus: boolean }) => {
     endReviewNavigation();
     if (analysisRoot.current) modeScroll.current[mode] = analysisRoot.current.scrollTop;
-    openInspector(candidate === "analyze" ? "assistant" : candidate);
+    openInspector(candidate === "analyze" ? "assistant" : candidate, undefined, options);
   };
 
   return (
@@ -446,7 +446,7 @@ export function DesignAssistantPanel({
             type="button"
             aria-pressed={mode === candidate}
             aria-controls={`ps-inspector-panel-${candidate === "analyze" ? "assistant" : candidate}`}
-            onClick={() => selectMode(candidate)}
+            onClick={() => selectMode(candidate, { focus: false })}
           >
             {label}
           </button>
