@@ -109,7 +109,7 @@ export function createFindingsWorkbook(
     },
     {
       name: "AI findings",
-      headers: ["Finding ID", "Severity", "Category", "Title", "Rationale", "Recommended action", "Decision", "Analysis scenario", "References", "Guidance provenance", "Work Item Type", "Weakness Type", "Status", "Reviewer severity", "Decided UTC", "Work item ID"],
+      headers: ["Finding ID", "Severity", "Category", "Title", "Rationale", "Recommended action", "Decision", "Analysis scenario", "References", "Guidance provenance", "Work Item Type", "Weakness Type", "Status", "Reviewer severity", "Decided UTC", "Work item ID", "Reviewer field overrides"],
       widths: [26, 13, 22, 42, 64, 64, 45, 32, 54, 64, 20, 55, 14, 20, 27, 26],
       rows: findings.map(finding => [
         finding.id, finding.severity, finding.category, finding.title, finding.rationale, finding.recommendation,
@@ -120,20 +120,22 @@ export function createFindingsWorkbook(
         formatGuidanceReferences(finding.guidanceReferences).trim(),
         finding.workItemType ?? "", finding.weaknessType ?? "", finding.status ?? "Active",
         finding.reviewSeverity ?? "", timestamp(finding.decision?.decidedAt), finding.decision?.workItemId ?? "",
+        finding.reviewerFields ? JSON.stringify(finding.reviewerFields) : "",
       ]),
     },
     {
       name: "Issues",
-      headers: ["Issue ID", "Status", "Origin", "Analyzer rule", "Evaluation state", "Title", "Description", "Justification", "Target kind", "Target ID", "Target name", "Scenarios", "Created UTC", "Resolution guidance", "Guidance provenance", "Severity", "Decision", "Decided UTC", "Work item ID"],
+      headers: ["Issue ID", "Status", "Origin", "Analyzer rule", "Evaluation state", "Title", "Description", "Justification", "Target kind", "Target ID", "Target name", "Scenarios", "Created UTC", "Resolution guidance", "Guidance provenance", "Severity", "Decision", "Decided UTC", "Work item ID", "Reviewer field overrides"],
       widths: [26, 14, 23, 30, 38, 42, 70, 55, 14, 26, 35, 40, 27, 45, 64, 14, 45, 27, 26],
       rows: doc.issues.map(issue => [
         issue.id, issue.status, issue.origin ?? (issue.kind ? "Analyzer" : "Manual / accepted finding"),
-        issue.kind ?? "", issue.notEvaluatedReason ? ISSUE_NOT_EVALUATED_LABELS[issue.notEvaluatedReason] : "",
+        issue.kind ?? "", issue.ruleCleared ? "No longer reported by Analyze" : issue.notEvaluatedReason ? ISSUE_NOT_EVALUATED_LABELS[issue.notEvaluatedReason] : "",
         issue.title, issue.description, issue.justification ?? "", issue.targetKind, issue.targetId,
         targetName(issue.targetKind, issue.targetId), scenarios(issue.scenarioIds),
         timestamp(issue.createdAt), issue.resolutionLink ?? "", formatGuidanceReferences(issue.guidanceReferences).trim(),
         issue.severity ?? "", issue.decision ? decisionSummary(issue.decision) : "",
         timestamp(issue.decision?.decidedAt), issue.decision?.workItemId ?? "",
+        issue.reviewerFields ? JSON.stringify(issue.reviewerFields) : "",
       ]),
     },
     {

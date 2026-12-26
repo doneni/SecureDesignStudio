@@ -8,11 +8,12 @@ import {
   type Finding, type FindingCell, type FindingEntry, type FindingsFilter, type FindingsView,
 } from "../findingsView";
 import { decisionSummary, OUTCOME_LABELS, type DecisionInput } from "../reviewDecisions";
-import { ISSUE_NOT_EVALUATED_LABELS, type FindingSeverity, type ReviewOutcome } from "../types";
+import { ISSUE_NOT_EVALUATED_LABELS, type FindingSeverity } from "../types";
 import { formatGuidanceReferences } from "../aiDesignGuidance";
 import { safeNavigationHref } from "../urlSafety";
 import { AddThreatNote } from "./AddThreatNote";
 import { DecisionForm, SeveritySelect, severityLabel } from "./FindingDecision";
+import { FindingRepair } from "./FindingRepair";
 import { IssueEditor, reviewStateLabel } from "./IssueRow";
 
 const sourceLabel = (finding: Finding) =>
@@ -26,7 +27,7 @@ const elementNoun = (members: readonly Finding[]) => {
   return kinds.size > 1 ? "elements" : kinds.has("edge") ? "flows" : kinds.has("node") ? "nodes" : "elements";
 };
 const VIEW_LABELS: Record<FindingsView, string> = { untriaged: "Needs triage", triaged: "Triaged" };
-const OUTCOMES: readonly ReviewOutcome[] = ["fix", "accept-risk", "not-an-issue"];
+const OUTCOMES = ["fix", "accept-risk"] as const;
 
 export function FindingsPanel() {
   const store = useStore();
@@ -39,7 +40,7 @@ export function FindingsPanel() {
   const [hideZeros, setHideZeros] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [form, setForm] = useState<{ key: string; outcome: ReviewOutcome } | null>(null);
+  const [form, setForm] = useState<{ key: string; outcome: typeof OUTCOMES[number] } | null>(null);
   const formTrigger = useRef<HTMLButtonElement | null>(null);
   const [owner, setOwner] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -77,6 +78,7 @@ export function FindingsPanel() {
   const detailEntry: FindingEntry | undefined = detailIndex >= 0 ? queue[detailIndex] : undefined;
   const wholeGroup = !!detail && !!detailEntry && detailEntry.members.length > 1 && individual !== detail.key;
   const detailMembers = detail ? wholeGroup ? detailEntry!.members : [detail] : [];
+  const draftingDetail = form?.key === "detail" && form.outcome === "fix";
   const notEvaluated = doc.issues.filter(issue => issue.kind && issue.notEvaluatedReason).length;
   const readingKey = shell.findingDetail ? findingKey(shell.findingDetail) : "list";
   useEffect(() => {
@@ -127,6 +129,9 @@ export function FindingsPanel() {
   }, [session]);
   const request = shell.reviewNavigation.request;
   useLayoutEffect(() => {
+    if (request?.kind === "finding" && request.member) setIndividual(request.member);
+  }, [request]);
+  useLayoutEffect(() => {
     if (request?.kind !== "triage" || request.session !== session) return;
     setFilter({ scope: `scenario:${request.scenarioId}`, source: "ai", query: "", view: "untriaged" });
     setCell(null);
@@ -135,6 +140,7 @@ export function FindingsPanel() {
   }, [request, session]);
   useLayoutEffect(() => { setError(""); setForm(null); }, [shell.findingDetail]);
   const detailIssueId = detail?.issue?.id;
+  const editorId = !wholeGroup ? detailIssueId : undefined;
   useLayoutEffect(() => {
     if (detailIssueId) setOpenedIssues(current => current.includes(detailIssueId) ? current : [...current, detailIssueId]);
   }, [detailIssueId]);
@@ -238,11 +244,10 @@ export function FindingsPanel() {
     else if (queue[at + 1]) advance(queue[at + 1].members[0]);
     else showList();
   };
-  const decide = (members: readonly Finding[], input: DecisionInput) => {
+  const decide = (members: readonly Finding[], input: Exclude<DecisionInput, { outcome: "fix" }>) => {
     const scope = members.length > 1 ? ` for ${members.length} ${elementNoun(members)}` : "";
-    if (input.outcome === "accept-risk") setOwner(input.owner.trim());
-    applyReview(members, input.outcome === "fix" ? `${input.workItemType} added to Work${scope}. Undo reverses this decision.`
-      : `${input.outcome === "accept-risk" ? "Risk accepted" : "Marked as not an issue"}${scope}. Undo reverses this decision.`,
+    setOwner(input.owner.trim());
+    applyReview(members, `Risk accepted${scope}. Undo reverses this decision.`,
     () => store.decideFindings(members.map(findingRef), input));
   };
   const reopen = (members: readonly Finding[]) => {
@@ -289,9 +294,11 @@ export function FindingsPanel() {
     if (!isDecidable(finding)) return null;
     const all = members.length > 1 ? ` all ${members.length}` : "";
     const workItem = workItemFor(finding);
+    if (finding.issue?.ruleCleared) return workItem && <button type="button" onClick={event =>
+      visitRecord({ kind: "work", id: workItem.id }, event.currentTarget, sourceFor(finding))}>Open work item</button>;
     const canKeep = members.every(member => {
       const decision = decisionFor(member);
-      return !member.review.decided && decision && (decision.outcome !== "fix" || workItemFor(member));
+      return !member.review.decided && decision && (!decision.workItemId || workItemFor(member));
     });
     return <>
       {canKeep && <button type="button" className="ps-finding-primary"
@@ -312,15 +319,34 @@ export function FindingsPanel() {
         visitRecord({ kind: "work", id: workItem.id }, event.currentTarget, sourceFor(finding))}>Open work item</button>}
     </>;
   };
+  const cancelForm = () => { setForm(null); afterRender(() => formTrigger.current?.focus({ preventScroll: true })); };
   const decisionForm = (members: readonly Finding[], place: string, severity: FindingSeverity | undefined) =>
-    form?.key === place && <DecisionForm key={form.outcome} outcome={form.outcome} count={members.length} severity={severity} owner={owner}
+    form?.key === place && (form.outcome === "fix" ? <FindingRepair key={JSON.stringify(members.map(m => m.key))}
+      members={members} severity={severity} onCancel={cancelForm}
+      onOpenWork={(id, trigger) => visitRecord({ kind: "work", id }, trigger, sourceFor(members[0]))} onSaved={() => {
+        setNotice("Finding fields saved. Original evidence and triage state are unchanged."); cancelForm();
+      }} onApply={preview => {
+        if (!preview.input.method) {
+          applyReview(members, preview.input.existingWorkId ? "Existing Work linked. The work item was not changed." :
+            `${preview.input.work!.workItemType} added to Work. No diagram field changed; production is not verified.`,
+            () => store.applyFindingRepair(preview));
+          return;
+        }
+        store.applyFindingRepair(preview);
+        setForm(null);
+        setError("");
+        setNotice(`Model recheck at Apply: ${preview.context.flow!.id} declared ${preview.input.method} in every listed scenario. Production was not verified. Undo reverses this decision.`);
+        if (!detail && formTrigger.current) visitFinding(members[0].identity, formTrigger.current);
+        else afterRender(() => detailHeading.current?.focus());
+      }} /> : <DecisionForm key={form.outcome} count={members.length} owner={owner}
       onSubmit={input => decide(members, input)}
-      onCancel={() => { setForm(null); afterRender(() => formTrigger.current?.focus({ preventScroll: true })); }} />;
+      onCancel={cancelForm} />);
 
   const card = (entry: FindingEntry, sectionId: string, index: number) => {
     const { members, severity } = entry;
     const [finding] = members;
     const group = members.length > 1;
+    const drafting = form?.outcome === "fix" && form.key === entry.key;
     const describedBy = `${cardDescriptionId}-${sectionId}-${index}`;
     const sameReason = members.every(member => member.why === finding.why);
     const heading = <div className="ps-finding-card-heading">
@@ -334,7 +360,7 @@ export function FindingsPanel() {
       {tags(finding)}
       {metadata(finding, group)}
     </>;
-    return <li key={entry.key} data-finding-entry={entry.key}
+    return <li key={entry.key} data-finding-entry={entry.key} data-work-draft={drafting || undefined}
       className={`ps-finding-card${group ? " ps-finding-group" : ""}${selectedFindingKey === finding.key ? " ps-finding-card-selected" : ""}`}
       data-review-kind="unified-finding" data-review-id={finding.key}
       data-finding-id={finding.identity.id} data-finding-source={finding.source}>
@@ -360,6 +386,7 @@ export function FindingsPanel() {
               onClick={event => focusCard(member, event.currentTarget)}>{member.targetLabel}</button>
             <button type="button" aria-label={`Details for ${member.targetLabel}`}
               onClick={event => openDetail(member, event.currentTarget, true)}>Details</button>
+            <code>{member.identity.id}</code>
           </li>)}</ul>
         </details>
       </div> : <button type="button" className="ps-finding-card-main" data-review-focus
@@ -382,7 +409,7 @@ export function FindingsPanel() {
         <button type="button" data-finding-details
           onClick={event => openDetail(finding, event.currentTarget, false)}>Details</button>
         {decisionActions(members, entry.key)}
-        {sectionId === "unrated" && <SeveritySelect id={`${ratingId}-${finding.identity.id}`}
+        {!drafting && sectionId === "unrated" && <SeveritySelect id={`${ratingId}-${finding.identity.id}`}
           label={group ? `Severity for all ${members.length}` : "Severity"} value={severity}
           onChange={value => rate(members, value, entry.key)} />}
         {finding.deviation && <button type="button" onClick={event =>
@@ -501,7 +528,7 @@ export function FindingsPanel() {
         </div>
       </details>
     </div>
-    {shell.findingDetail && (detail ? <article className="ps-finding-detail" data-finding-detail
+    {shell.findingDetail && (detail ? <article className="ps-finding-detail" data-finding-detail data-work-draft={draftingDetail || undefined}
       data-review-kind="unified-finding" data-review-id={detail.key} data-finding-id={detail.identity.id}>
       <h2 ref={detailHeading} tabIndex={-1} data-finding-detail-heading data-review-focus>{detail.title}</h2>
       {badges(detail, detail.severity)}
@@ -513,7 +540,8 @@ export function FindingsPanel() {
             onChange={() => { setForm(null); setIndividual(wholeGroup ? detail.key : null); }} />
             Apply to all {detailEntry.members.length} {elementNoun(detailEntry.members)} with this finding</label>
           <details><summary>Show each of the {detailEntry.members.length} {elementNoun(detailEntry.members)}</summary>
-            <ul className="ps-finding-members">{detailEntry.members.map(member => <li key={member.key}>{targetButton(member)}</li>)}</ul>
+            <ul className="ps-finding-members">{detailEntry.members.map(member => <li key={member.key}>{targetButton(member)}
+              <button onClick={event => openDetail(member, event.currentTarget, true)}>Review {member.identity.id}</button></li>)}</ul>
           </details>
         </>}
         {reviewNote(detailMembers)}
@@ -526,9 +554,9 @@ export function FindingsPanel() {
           </span>
         </div>
         {decisionForm(detailMembers, "detail", wholeGroup ? detailEntry!.severity : detail.severity)}
-        <SeveritySelect id={`${ratingId}-detail`} value={wholeGroup ? detailEntry!.severity : detail.severity}
+        {!draftingDetail && <SeveritySelect id={`${ratingId}-detail`} value={wholeGroup ? detailEntry!.severity : detail.severity}
           label={wholeGroup ? `Severity for all ${detailEntry!.members.length}` : "Severity"}
-          emptyLabel={detail.ai ? "Use the AI rating" : "Not rated"} onChange={value => rate(detailMembers, value)} />
+          emptyLabel={detail.ai ? "Use the AI rating" : "Not rated"} onChange={value => rate(detailMembers, value)} />}
         {detail.ai?.reviewSeverity && <p className="ps-findings-hint">You changed the severity. The AI rated it {severityLabel(detail.ai.severity)}.</p>}
       </div>}
       {!shown.some(finding => finding.key === detail.key) && <p className="ps-findings-hint">
@@ -537,6 +565,7 @@ export function FindingsPanel() {
       <section><h3>What was found</h3><p>{detail.found}</p></section>
       <section><h3>Why it matters</h3><p>{detail.why}</p></section>
       <section className="ps-finding-next"><h3>What to do next</h3><p>{detail.next}</p></section>
+      {(detail.ai ?? detail.issue)?.reviewerFields?.verification && <section><h3>How to verify</h3><p>{(detail.ai ?? detail.issue)?.reviewerFields?.verification}</p></section>}
       <section><h3>STRIDE classification</h3>
         {detail.mappings.length ? detail.mappings.map(mapping => <div className="ps-finding-mapping" key={mapping.category}>
           <strong>{mapping.category} &middot; {categoryLabel(mapping.category)}</strong>
@@ -547,6 +576,8 @@ export function FindingsPanel() {
       <section><details className="ps-finding-evidence">
         <summary>Evidence and source</summary>
         <p>{detail.sourceDescription}</p>
+        {(detail.ai ?? detail.issue)?.reviewerFields && <p>Original finding: {detail.ai?.title ?? detail.issue?.title}
+          {" — "}{detail.ai?.rationale ?? detail.issue?.description}{detail.ai && ` Recommended action: ${detail.ai.recommendation}`}</p>}
         <p>Record ID: <code>{detail.identity.id}</code></p>
         {detail.issue?.notEvaluatedReason && <p>{ISSUE_NOT_EVALUATED_LABELS[detail.issue.notEvaluatedReason]}</p>}
         {detail.ai && detail.identity.kind === "ai" && detail.identity.analysis && <>
@@ -594,11 +625,13 @@ export function FindingsPanel() {
       <button type="button" onClick={showList}>Findings list</button>
     </div>)}
     {openedIssues.map(id => {
-      const issue = doc.issues.find(issue => issue.id === id);
-      return issue && <section key={id} className="ps-finding-editor" hidden={detailIssueId !== id}
+      const matches = doc.issues.filter(issue => issue.id === id);
+      const issue = matches.length === 1 ? matches[0] : undefined;
+      return issue && <section key={`${session}:${id}:${issue.createdAt}`} className="ps-finding-editor"
+        hidden={editorId !== id || draftingDetail}
         aria-label="Text and discussion" data-finding-editor={id}>
-        <h3>Text and discussion</h3>
-        <IssueEditor issue={issue} />
+        <h3>Source text and comments</h3>
+        <IssueEditor issue={issue} localDiscussion />
       </section>;
     })}
   </div>;

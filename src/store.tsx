@@ -1,12 +1,14 @@
 import { SERVICES } from "./services";
 import { normalizeWorkItem } from "./workItems";
 import {
-  captureFindings, normalizeFindings, normalizeFindingAnalysis, normalizeFindingSeverity, normalizeReviewDecision,
+  captureFindings, normalizeFindings, normalizeFindingAnalysis, normalizeFindingSeverity, normalizeReviewDecision, normalizeReviewerFields,
 } from "./findings";
 import {
   adoptDecision, decideFindings, keepDecision, mergeAssistantReview, rateFindings, reopenFindings,
   type DecisionInput, type FindingRef,
 } from "./reviewDecisions";
+import { applyFindingRepair, inspectFindingRepair, withFindingFields, type RepairPreview } from "./findingRepair";
+import type { FindingFields } from "./types";
 import { normalizeTextAnnotations, normalizeTextAnnotationIds } from "./textAnnotations";
 import { applyScenarioDeclutter, normalizeScenarioLayout, pruneScenarioLayouts,
   scenarioDocument, updateScenarioDocument, type DeclutterInput } from "./declutterLayout";
@@ -649,6 +651,8 @@ interface StoreApi {
   assistantAnalysis: AssistantAnalysisSnapshot | null;
   saveAssistantReview: (findings: AssistantFinding[], analysis: PsFindingAnalysis, source: PsDocument) => PsFinding[];
   decideFindings: (refs: readonly FindingRef[], input: DecisionInput) => string | null;
+  applyFindingRepair: (preview: RepairPreview) => void;
+  saveFindingFields: (ref: FindingRef, fields: FindingFields, severity: FindingSeverity | undefined, baseline: PsDocument) => void;
   keepFindingDecision: (refs: readonly FindingRef[]) => void;
   adoptFindingDecision: (id: string, earlierId: string) => void;
   reopenFindings: (refs: readonly FindingRef[]) => void;
@@ -794,7 +798,7 @@ interface StoreApi {
     patch: Partial<Pick<PsIssue, "title" | "description" | "scenarioIds" | "justification">>
   ) => void;
   deleteIssue: (id: string) => void;
-  addIssueReply: (issueId: string, text: string) => IssueReply | null;
+  addIssueReply: (issueId: string, text: string, expected?: PsIssue) => IssueReply | null;
   updateIssueReply: (issueId: string, replyId: string, text: string) => void;
   deleteIssueReply: (issueId: string, replyId: string) => void;
   // Deviations
@@ -1554,8 +1558,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const decideFindingsAction = useCallback((refs: readonly FindingRef[], input: DecisionInput) => {
     const stamp = { now: Date.now(), workItemId: uid("wi") };
     applyReview(doc => decideFindings(doc, refs, input, stamp));
-    return input.outcome === "fix" ? stamp.workItemId : null;
+    const ref = refs[0];
+    return input.outcome === "fix" ? (ref.kind === "issue" ? docRef.current.issues : docRef.current.findings)
+      ?.find(item => item.id === ref.id)?.decision?.workItemId ?? null : null;
   }, [applyReview]);
+  const currentRepairCatalog = useCallback((doc: PsDocument) => ({
+    nodeTypes: libraryNodeTypes(doc, libraries), methods: authenticationCatalogFor(doc, libraryRef.current, libraries.authentication),
+    profile: libraryRef.current, protocols: protocolLibraryRef.current,
+  }), [libraries]);
+  const saveFindingFields: StoreApi["saveFindingFields"] = useCallback((ref, fields, severity, baseline) => {
+    if (baseline !== docRef.current) throw new Error("The finding changed. Refresh this draft before saving.");
+    applyReview(doc => withFindingFields(doc, inspectFindingRepair(doc, [ref], currentRepairCatalog(doc)), fields, { value: severity }));
+  }, [applyReview, currentRepairCatalog, docRef]);
+  const applyRepair = useCallback((preview: RepairPreview) => {
+    updateDocumentHistory(state => {
+      const next = applyFindingRepair(state.doc, currentRepairCatalog(state.doc), preview);
+      return { ...state, doc: next, past: appendHistory(state.past, { doc: state.doc }), future: [],
+        ordinarySnapshot: null, scopeReasonEdit: null };
+    });
+  }, [currentRepairCatalog, updateDocumentHistory]);
   const keepFindingDecision = useCallback((refs: readonly FindingRef[]) => {
     const now = Date.now();
     applyReview(doc => keepDecision(doc, refs, now));
@@ -3017,9 +3038,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const addIssueReply = useCallback(
-    (issueId: string, text: string): IssueReply | null => {
-      const cur = docRef.current;
-      if (!cur.issues.some((i) => i.id === issueId)) return null;
+    (issueId: string, text: string, expected?: PsIssue): IssueReply | null => {
+      const matches = docRef.current.issues.filter(issue => issue.id === issueId);
+      if (matches.length !== 1 || (expected && matches[0] !== expected)) return null;
       snapshot();
       const reply: IssueReply = {
         id: uid("ir"),
@@ -3034,7 +3055,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }));
       return reply;
     },
-    [snapshot]
+    [docRef, setDoc, snapshot]
   );
 
   const updateIssueReply = useCallback(
@@ -3082,7 +3103,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     snapshot();
     setDoc(next);
     return next.issues.filter(
-      (i) => i.kind != null && i.status === "Active"
+      (i) => i.kind != null && !i.ruleCleared && i.status === "Active"
     ).length;
   }, [snapshot]);
 
@@ -4724,6 +4745,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     assistantAnalysis,
     saveAssistantReview,
     decideFindings: decideFindingsAction,
+    applyFindingRepair: applyRepair,
+    saveFindingFields,
     keepFindingDecision,
     adoptFindingDecision,
     reopenFindings: reopenFindingsAction,
@@ -5021,8 +5044,13 @@ function sizeOr(value: unknown, fallback: { width: number; height: number }): { 
   return { width: side(size?.width, fallback.width), height: side(size?.height, fallback.height) };
 }
 
-function reviewFields(issue: Partial<PsIssue>): Pick<PsIssue, "severity" | "decision"> {
+function reviewFields(issue: Partial<PsIssue>): Pick<PsIssue, "severity" | "decision" | "reviewerFields" | "ruleCleared"> {
+  if (issue.ruleCleared !== undefined && (issue.ruleCleared !== true || !issue.kind || issue.notEvaluatedReason)) {
+    throw new Error("Invalid analyzer recheck state.");
+  }
   return {
+    ...(issue.ruleCleared ? { ruleCleared: true } : {}),
+    ...(issue.reviewerFields !== undefined ? { reviewerFields: normalizeReviewerFields(issue.reviewerFields) } : {}),
     ...(issue.severity !== undefined ? { severity: normalizeFindingSeverity(issue.severity) } : {}),
     ...(issue.decision !== undefined ? { decision: normalizeReviewDecision(issue.decision) } : {}),
   };

@@ -2,7 +2,7 @@ import { isWorkItemType } from "../shared/adoContract";
 import { parseAnalysisNotes } from "../shared/designContract";
 import type { AiGuidanceReference } from "../shared/aiDesignGuidance";
 import type { AssistantFinding, AssistantReference } from "./designAssistant";
-import type { FindingSeverity, PsDocument, PsFinding, PsFindingAnalysis, ReviewDecision } from "./types";
+import type { FindingFields, FindingSeverity, PsDocument, PsFinding, PsFindingAnalysis, ReviewDecision } from "./types";
 
 function object(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -60,7 +60,24 @@ export function normalizeFindingSeverity(value: unknown): FindingSeverity {
   if (value !== "critical" && value !== "high" && value !== "medium" && value !== "low") {
     throw new Error("Finding severity is invalid.");
   }
+
   return value;
+}
+
+export const FINDING_FIELD_LIMITS = { title: 255, description: 8000, fix: 8000, verification: 4000 } as const;
+export function normalizeReviewerFields(value: unknown): Partial<FindingFields> {
+  const raw = object(value, "Reviewer fields");
+  const result: Partial<FindingFields> = {};
+  for (const key of Object.keys(raw)) {
+    if (!Object.hasOwn(FINDING_FIELD_LIMITS, key)) throw new Error(`Unsupported finding field: ${key}.`);
+    const field = key as keyof FindingFields;
+    const content = text(raw[key], `Finding ${field}`, true).trim();
+    if (content.length > FINDING_FIELD_LIMITS[field] || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(content)) {
+      throw new Error(`Finding ${field}: use plain text up to ${FINDING_FIELD_LIMITS[field]} characters.`);
+    }
+    result[field] = content;
+  }
+  return result;
 }
 
 export function normalizeReviewDecision(value: unknown): ReviewDecision {
@@ -122,6 +139,7 @@ export function normalizeFinding(value: unknown): PsFinding {
     id: text(entry.id, "Finding ID", true), title: text(entry.title, "Finding title"),
     category: text(entry.category, "Finding category"), severity, status,
     rationale: text(entry.rationale, "Finding rationale"),
+    ...(entry.reviewerFields !== undefined ? { reviewerFields: normalizeReviewerFields(entry.reviewerFields) } : {}),
     recommendation: text(entry.recommendation, "Finding recommendation"), references,
     ...(entry.decision !== undefined ? { decision: normalizeReviewDecision(entry.decision) } : {}),
     ...(entry.reviewSeverity !== undefined ? { reviewSeverity: normalizeFindingSeverity(entry.reviewSeverity) } : {}),
@@ -181,7 +199,7 @@ export function captureFindings(findings: readonly AssistantFinding[], doc: PsDo
     : reference.kind === "edge" ? doc.edges : doc.boundaries).some(item => item.id === reference.id);
   return normalizeFindings(findings.map(finding => ({
     ...finding, status: "Active",
-    accepted: undefined, decision: undefined, reviewSeverity: undefined, analyzed: undefined,
+    accepted: undefined, decision: undefined, reviewSeverity: undefined, reviewerFields: undefined, analyzed: undefined,
     focusReference: finding.references.find(exists),
     issueReference: finding.references.find(item => item.kind !== "boundary" && exists(item)),
   })))!;

@@ -398,6 +398,24 @@ test("AI providers: shared selection, readiness, request routing, persistence an
     assert.equal(posts.at(-1).mode, "design");
     assert.equal(posts.at(-1).modelId, "gpt-6.2-sol");
     assert.equal(await designer.getByRole("button", { name: /^Retry with/ }).count(), 0);
+    const issueModel = modelFixture();
+    issueModel.doc.issues.push({ id: "i_local", title: "Review reader access", description: "Confirm the reader policy.",
+      targetKind: "node", targetId: "n_api", scenarioIds: ["s_primary"], createdAt: 1, status: "Active", replies: [] });
+    await page.locator("#ps-file-open-input").setInputFiles({
+      name: "local-issue.tma", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(issueModel)),
+    });
+    await page.getByRole("tab", { name: /^Findings\b/ }).click();
+    const local = review.locator('[data-finding-entry][data-finding-id="i_local"]');
+    await local.getByRole("button", { name: "Fix", exact: true }).click();
+    await local.getByText("Suggest fix", { exact: true }).click();
+    await local.getByLabel("Finding excerpt").fill("Confirm reader policy.");
+    const countBeforePreview = posts.length;
+    assert.equal(posts.length, countBeforePreview);
+    await local.getByRole("button", { name: "Send to AI" }).click();
+    await local.getByRole("alert").filter({ hasText: "AI did not return the requested fix and verification" }).waitFor();
+    assert.match(posts.at(-1).question, /exactly two nonempty plain-text fields/);
+    assert.deepEqual(posts.at(-1), { mode: "chat", provider: "githubcopilot", question: posts.at(-1).question,
+      context: { findingExcerpt: "Confirm reader policy." } });
     assert.deepEqual(faults, []);
   } finally {
     if (context) await context.close();

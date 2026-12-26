@@ -1172,6 +1172,23 @@ export function registerDfdContracts({ getHarness, exportModel }) {
         assert.equal(pannedViewport.zoom, initialViewport.zoom, "Space plus wheel pans instead of normal wheel zoom");
         observations.viewportBefore = initialViewport;
         observations.viewportAfter = pannedViewport;
+        const blank = await page.locator(".react-flow__pane").evaluate(pane => {
+          const bounds = pane.getBoundingClientRect();
+          for (let y = bounds.top + 25; y < bounds.bottom - 60; y += 40) {
+            for (let x = bounds.left + 25; x < bounds.right - 80; x += 40) {
+              if (pane.ownerDocument.elementFromPoint(x, y) === pane) return { x, y };
+            }
+          }
+        });
+        assert.ok(blank, "Space-drag starts on the pane, not a draggable node or inspector");
+        await page.mouse.move(blank.x, blank.y);
+        await page.mouse.down();
+        try { await page.mouse.move(blank.x + 60, blank.y + 40, { steps: 6 }); }
+        finally { await page.mouse.up(); }
+        await page.waitForFunction(previousX => {
+          const element = document.querySelector(".react-flow__viewport");
+          return element && new DOMMatrix(getComputedStyle(element).transform).e !== previousX;
+        }, pannedViewport.x);
       } finally {
         await page.keyboard.up("Space");
         await page.evaluate(() => {

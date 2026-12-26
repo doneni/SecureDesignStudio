@@ -211,7 +211,10 @@ test("libraries: declarative rules preserve history/status across package remova
   const absent = new IssueManager().analyze(structuredClone(first));
   assert.equal(absent.issues.find(item => item.id === issue.id).notEvaluatedReason, "rule-unavailable");
   absent.nodes[0].metadata = { "example.owner": "11111111-1111-4111-8111-111111111111" };
-  assert.equal(run(absent).issues.some(item => item.id === issue.id), false);
+  const cleared = run(absent).issues.find(item => item.id === issue.id);
+  assert.equal(cleared.ruleCleared, true);
+  assert.equal(cleared.notEvaluatedReason, undefined);
+  assert.deepEqual(cleared.replies, issue.replies);
   const retained = run(first).issues.find(item => item.id === issue.id);
   assert.equal(retained.status, "Resolved");
   assert.deepEqual(retained.replies, issue.replies);

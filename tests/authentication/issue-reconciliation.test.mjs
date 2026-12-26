@@ -49,7 +49,12 @@ test("runtime rule availability, not emitted findings, controls clearing and ref
   }
   resumed.scenarios[0].edgeRequestData[IDS.edge] = ["d"];
   resumed.data = [{ id: "d", name: "Data", classification: "EUII", sample: "" }];
-  assert.equal(saved(analyze(resumed)), undefined, "A successful zero-findings run clears old evidence");
+  const retained = saved(analyze(resumed));
+  assert.equal(retained.ruleCleared, true);
+  assert.deepEqual(retained.replies, input.issues[0].replies);
+  const recurred = analyze({ ...resumed, issues: [retained], scenarios: resumed.scenarios.map(s => ({ ...s, edgeRequestData: {} })) });
+  assert.equal(saved(recurred).ruleCleared, undefined);
+  assert.equal(saved(recurred).status, "Active");
   assert.throws(() => new IssueManager(undefined, ["misspelled-rule"]).analyze(input), /Unknown analyzer rule/);
 });
 
@@ -88,7 +93,7 @@ test("partial directional/scenario coverage never narrows a retained finding", (
   assert.deepEqual(saved(complete).scenarioIds, [IDS.scenario, second.id]);
   assert.equal(saved(complete).notEvaluatedReason, undefined);
   complete.nodeTypes[0].definition.allowedDataTypes[0].action = "Allow";
-  assert.equal(saved(analyze(complete)), undefined);
+  assert.equal(saved(analyze(complete)).ruleCleared, true);
 });
 
 test("unused missing policy is not needed to prove there is no attached data/auth violation", () => {
@@ -96,6 +101,8 @@ test("unused missing policy is not needed to prove there is no attached data/aut
     const input = documentFixture({
       issues: [finding(kind, kind.startsWith("Node") ? { targetKind: "node", targetId: IDS.target } : {})],
     });
+    assert.equal(saved(analyze(input)).ruleCleared, true);
+    input.issues[0].replies = [];
     assert.equal(saved(analyze(input)), undefined);
   }
 });

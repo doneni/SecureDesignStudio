@@ -633,7 +633,7 @@ describe("authentication catalog: actual policy and analyzer behavior", () => {
     assert.ok(issueKinds(retained).includes("Edge_missing_application_id"), "Historical evidence is not promoted to the active caller field");
   });
 
-  test("rerunning analysis preserves review status, replies and manual issues; resolution removes only obsolete typed findings", () => {
+  test("rerunning analysis preserves review history and marks a reviewed rule no longer reported", () => {
     const first = analyze(withFlow(["MissingProof"]));
     const issue = first.issues.find((entry) => entry.kind === "Edge_authentication_definition_review");
     issue.status = "Resolved";
@@ -649,7 +649,7 @@ describe("authentication catalog: actual policy and analyzer behavior", () => {
     assert.deepEqual(second.issues.find((entry) => entry.id === manual.id), manual);
     second.edges[0].authenticationTypes = ["ApiKey"];
     const third = analyze(second);
-    assert.equal(third.issues.some((entry) => entry.kind === issue.kind), false);
+    assert.deepEqual(third.issues.find(entry => entry.id === issue.id), { ...retained, ruleCleared: true });
     assert.deepEqual(third.issues.find((entry) => entry.id === manual.id), manual);
   });
 });

@@ -319,7 +319,7 @@ export function buildReviewReportHtml(options: {
     `<span class="flow-rights">${escapeHtml(issue.decision ? decisionSummary(issue.decision) : "Not recorded")}</span>`,
     escapeHtml(issue.origin === "authored-threat" && !issue.kind ? "Authored threat note" : issue.kind ? "Analyze" : "Manual / accepted AI"),
     escapeHtml(issue.kind
-      ? issue.notEvaluatedReason ? ISSUE_NOT_EVALUATED_LABELS[issue.notEvaluatedReason] : "No evaluation limitation recorded"
+      ? issue.ruleCleared ? "No longer reported by Analyze" : issue.notEvaluatedReason ? ISSUE_NOT_EVALUATED_LABELS[issue.notEvaluatedReason] : "No evaluation limitation recorded"
       : "Not applicable"),
     escapeHtml(issue.title),
     escapeHtml(

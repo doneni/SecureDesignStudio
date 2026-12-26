@@ -1275,9 +1275,29 @@ body.ps-resizing-h * {
 .ps-finding-decision > label { display: grid; gap: 4px; }
 .ps-finding-decision textarea { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--ps-control-bg, transparent); border: 1px solid var(--ps-border); border-radius: 4px; padding: 6px; resize: vertical; }
 .ps-finding-decision-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ps-finding-repair { overflow-wrap: anywhere; }
+.ps-finding-card[data-work-draft] > :not(.ps-finding-repair),
+.ps-finding-detail[data-work-draft] > :not(.ps-finding-review),
+.ps-finding-detail[data-work-draft] > .ps-finding-review > :not(.ps-finding-repair) { display: none; }
+.ps-work-draft-header { display: grid; gap: 4px; }
+.ps-work-draft-header summary { font-weight: 600; cursor: pointer; }
+.ps-work-draft-header label { display: grid; gap: 3px; }
+.ps-work-draft-header input { min-width: 0; }
+.ps-work-draft-problem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ps-finding-repair h4, .ps-finding-repair p { margin: 0; }
+.ps-finding-repair fieldset { min-width: 0; border: 1px solid var(--ps-border); }
+.ps-finding-repair fieldset label { display: block; margin-block: 5px; }
+.ps-finding-repair pre, .ps-repair-summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ps-finding-repair pre, .ps-repair-option { padding: 8px; background: var(--ps-bg); border-left: 2px solid var(--ps-fluent-brand); }
+.ps-repair-option p + p, .ps-repair-chat p { margin-block: 6px; }
 .ps-finding-badges span:is(.is-critical, .is-high) { border-color: #b10e1c; color: #b10e1c; font-weight: 600; }
 .ps-theme-dark .ps-finding-badges span:is(.is-critical, .is-high) { border-color: #f1707b; color: #f1707b; }
 .ps-finding-editor { margin-top: 12px; }
+.ps-finding-editor code, .ps-finding-question pre { overflow-wrap: anywhere; }
+.ps-finding-question { margin-block: 12px; }
+.ps-finding-question label { display: grid; gap: 4px; margin-block: 8px; }
+.ps-finding-question textarea { box-sizing: border-box; width: 100%; min-width: 0; }
+.ps-finding-question pre, .ps-finding-question [role="log"] { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ps-work-source { margin: 0 0 8px; font-size: 12px; overflow-wrap: anywhere; }
 .ps-work-source button { padding: 0; border: 0; background: none; color: var(--ps-fluent-brand); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 .ps-theme-dark .ps-findings { --ps-text-muted: #b6b6b6; }

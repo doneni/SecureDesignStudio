@@ -320,7 +320,7 @@ opens its recommendations in the existing list without another inference request
 Missing objects are shown as unavailable. The AI Assistant launches tasks; Chat
 and Design with AI open their own inspector views.
 
-Use **Fix**, **Accept risk** or **Not an issue** to record your decision, and
+Use **Fix** or **Accept risk** to record a new decision, and
 **Reopen** to revisit it. See [Triage a finding](user-guide.md#triage-a-finding).
 A decision does not fix the system. These actions support Undo and Redo.
 
@@ -1214,8 +1214,9 @@ lookup or security certification.
 Completed AI findings and their analysis snapshot are saved model data, including
 untriaged findings, decisions, reviewer severity, classification, scope counts,
 open questions and coverage notes. Native files, autosave, standalone HTML and
-current collaboration peers retain them. Decisions are undoable. **Fix** creates
-a linked work item; deleting that item returns the finding to **Needs triage**.
+current collaboration peers retain them. Decisions are undoable. **Fix** can
+create or link Work, or apply a supported diagram repair after a separate
+preview. Deleting a linked work item returns the finding to **Needs triage**.
 A new AI analysis keeps decisions and other scenarios' findings, replaces that
 scenario's untriaged findings, and can be undone. Chat, drafts, provider choice and return navigation remain transient or
 profile-local. The deterministic **Review > Analyze** needs none of this service

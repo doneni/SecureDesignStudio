@@ -86,7 +86,7 @@ type ReturnPoint = {
 type NavigationRequest = {
   session: string;
   tab: InspectorTab;
-} & ({ kind: "tab" | "panel" | "finding" } | { kind: "triage"; scenarioId: string } | { kind: "record"; target: ReviewRecord } | { kind: "return"; point: ReturnPoint });
+} & ({ kind: "tab" | "panel" } | { kind: "finding"; member?: string } | { kind: "triage"; scenarioId: string } | { kind: "record"; target: ReviewRecord } | { kind: "return"; point: ReturnPoint });
 export type ReviewNavigationState = {
   returns: ReturnPoint[];
   preview: ReturnPoint | null;
@@ -211,13 +211,13 @@ export function useReviewNavigation() {
     shell.setFindingDetail(null);
   };
 
-  const visitFinding = (identity: FindingIdentity, trigger: HTMLElement) => {
+  const visitFinding = (identity: FindingIdentity, trigger: HTMLElement, individual = false) => {
     if (!findingExists(identity, store)) {
       setReviewNavigation(current => ({ ...current, notice: "This exact finding is no longer available. No other record was substituted." }));
       return;
     }
     const source: ReviewSource = { kind: "unified-finding", id: findingKey(identity), identity };
-    visit("findings", source, trigger, { kind: "finding", tab: "findings", session }, false,
+    visit("findings", source, trigger, { kind: "finding", tab: "findings", session, member: individual ? source.id : undefined }, false,
       inspectorActiveTab === "findings" && (!shell.findingDetail || findingKey(shell.findingDetail) !== findingKey(identity)));
     shell.setFindingDetail(identity);
   };

@@ -130,12 +130,14 @@ export function registerThreatNoteContracts({ getHarness, exportModel }) {
       await page.getByRole("menuitem", { name: "Findings", exact: true }).click();
       const row = page.locator(`#ps-inspector-panel-findings .ps-finding-card[data-finding-id="${note.id}"]`);
       await row.getByLabel("Severity", { exact: true }).selectOption("high");
-      await row.getByRole("button", { name: "Not an issue", exact: true }).click();
-      await row.getByRole("button", { name: "Out of scope", exact: true }).click();
+      await row.getByRole("button", { name: "Accept risk", exact: true }).click();
+      await row.getByLabel("Reason", { exact: true }).fill("Test environment");
+      await row.getByLabel("Risk owner").fill("Test owner");
+      await row.getByRole("button", { name: "Save accepted risk" }).click();
       const resolved = await exportModel(page);
       const triaged = resolved.doc.issues.find(i => i.id === note.id);
       assert.deepEqual(triaged, { ...note, severity: "high", status: "Resolved",
-        decision: { outcome: "not-an-issue", dismissal: "out-of-scope", decidedAt: triaged.decision.decidedAt } });
+        decision: { outcome: "accept-risk", reason: "Test environment", owner: "Test owner", decidedAt: triaged.decision.decidedAt } });
       await page.waitForFunction(key => JSON.parse(localStorage.getItem(key) || "null")?.doc.issues.some(i => i.status === "Resolved"), autosaveKey);
       await page.reload();
       assert.deepEqual((await exportModel(page)).doc, resolved.doc);

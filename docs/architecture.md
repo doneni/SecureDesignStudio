@@ -369,8 +369,10 @@ Reconciliation is what makes repeated reviews workable:
 - An analyzer finding is identified by `(kind, targetKind, targetId)`. When it
   still triggers, its ID, replies, reviewer severity and creation time are kept.
   New evidence or broader scenario applicability reopens its decision for triage.
-- A typed finding is removed only after its rule has **completely** evaluated
-  the target, or when the target no longer exists.
+- When a complete evaluation no longer reports a finding, an unreviewed
+  finding is removed. A finding with a decision, replies or reviewer fields
+  stays in **Triaged** with its identity and Work link intact. If the rule
+  reports it again, changed evidence can reopen it.
 - If a rule or required policy definition is unavailable, the finding is kept
   whole and labeled **Not re-evaluated**. It is not silently cleared.
 - Untyped issues (manual issues and authored threat notes) are never changed.
@@ -378,9 +380,9 @@ Reconciliation is what makes repeated reviews workable:
 AI Assistant starts analysis. [Review outputs](../src/components/ReviewOutputs.tsx)
 in **Review Comment** show the saved answer, `openQuestions`, `coverageNotes`,
 scope counts and truncation warning. The API flags responses over the 25-finding
-limit. Findings remain suggestions until triaged; choosing **Fix** creates linked
-Work, not a second issue. The review queue and output views read the saved
-review without another AI call.
+limit. **Fix** opens a draft, not a second issue. The reviewer can create
+or link local Work, or separately preview and apply a supported diagram edit.
+Reading the saved review or creating Work does not require another AI call.
 
 ## 10. Extensibility
 

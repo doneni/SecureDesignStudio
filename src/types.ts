@@ -1038,6 +1038,7 @@ export interface IssueReply {
 export type IssueStatus = "Active" | "Resolved";
 
 export type FindingSeverity = AssistantFinding["severity"];
+export interface FindingFields { title: string; description: string; fix: string; verification: string }
 export type ReviewOutcome = "fix" | "accept-risk" | "not-an-issue";
 export type DismissalReason = "duplicate" | "false-positive" | "out-of-scope";
 
@@ -1058,6 +1059,7 @@ export interface ReviewDecision {
 
 export interface PsFinding extends AssistantFinding {
   status: IssueStatus;
+  reviewerFields?: Partial<FindingFields>;
   decision?: ReviewDecision;
   // Reviewer rating. The AI's own severity is kept for provenance.
   reviewSeverity?: FindingSeverity;
@@ -1093,6 +1095,8 @@ export function normalizeIssueNotEvaluatedReason(value: unknown): IssueNotEvalua
 // scenario (e.g. structural problems on the node/edge itself).
 export interface PsIssue {
   id: string;
+  reviewerFields?: Partial<FindingFields>;
+  ruleCleared?: true;
   // Provenance captured from the exact AI guidance context when a finding is
   // accepted. It is reference metadata, not verified control evidence.
   guidanceReferences?: Array<{

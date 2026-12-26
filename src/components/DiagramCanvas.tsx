@@ -448,6 +448,7 @@ function InnerDiagram() {
   const issueCounts = useMemo(() => {
     const counts = new Map<string, { active: number; resolved: number }>();
     for (const i of doc.issues) {
+      if (i.ruleCleared) continue;
       if (activeScenario) {
         const applies =
           i.scenarioIds.length === 0 ||
