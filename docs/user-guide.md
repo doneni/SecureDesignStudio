@@ -744,18 +744,25 @@ service-model deviations have their own headings. **Triaged** lists your decisio
 
 | Decision | Use it when | What SDS records |
 |---|---|---|
-| **Fix** | The concern is real and someone must act | A linked Bug or Task in **Work** |
+| **Fix** | An engineer needs to verify or change something | A linked local Bug or Task, or an explicitly approved diagram change |
 | **Accept risk** | The concern is real and you will live with it | Your reason and the risk owner |
-| **Not an issue** | It is a false positive, a duplicate or out of scope | That reason and an optional note |
 
 Suppose AI raises a concern such as **"Case store access needs review"**.
 You agree that the owner should confirm who can read or change case text.
 
 1. **Open the finding.** Choose **Details**. If that exact example is absent, use
    another relevant finding from your results.
-2. **Choose Fix.** Check the severity, then click **Create Task**. SDS adds the
-   work and moves you to the next finding. Fix means you plan to act; it does
-   not mean the concern is fixed.
+2. **Choose Fix.** The draft opens with **Proposed fix** and **How to verify**.
+   Expand the compact finding header to edit the title, problem or rating.
+   Choose **Create Task** for verification or **Create Bug** for a confirmed
+   discrepancy; if the finding is unrated, select its severity first. No AI,
+   comments or separate confirmation are required. If work already exists,
+   **Link existing Work instead** lets you select it by ID without changing its
+   text, submission state or acceptance. Linking does not copy the verification
+   instructions into that item. A title match never creates a link. When you
+   create or link Work for a group, each finding keeps its rating unless you
+   select a severity for all members. For mixed ratings, new Work uses the
+   displayed highest severity by default; linking never requires a rating.
 3. **Keep going.** **Next** moves on without a decision. When a row covers several
    nodes or flows, one decision applies to all of them unless you clear
    **Apply to all**.
@@ -764,12 +771,38 @@ You agree that the owner should confirm who can read or change case text.
    **Description** to `Confirm who can read and change case text, and whether
    Support API has only the storage permissions it needs.` Choose
    **3 - Medium** as a fictional severity and leave **Link** blank.
-   **From finding** on the card returns to the finding.
-5. **Check the submission decision.** Fix sets it to **Accept**, which selects
+   **From finding** on the card returns to the exact finding. Grouped work
+   lists each member rather than routing every link to the first one.
+5. **Check the submission decision.** Creating local Work sets it to **Accept**, which selects
    the work for export or later submission. It does not contact ADO.
    Leave the earlier `Confirm case-text retention` item **Pending review** if
    you want this export to contain only the new task.
 6. **Save.** Use **File > Save** to retain the decision and work item.
+
+**Optional AI help.** For an individual finding, **Suggest fix** appears only
+when a configured provider is ready. Review or edit the excerpt before
+**Send to AI**. No other finding, diagram, previous response or saved comment
+is sent. **Use suggested fix** updates only the proposed fix and verification
+in your draft. It cannot rewrite the title, problem or severity, select an
+identity, create Work or edit the diagram. With or without AI, you can **Save finding
+fields only**; the original analyzer or AI evidence remains available in Details.
+Existing issue comments remain optional and are not copied into the handoff.
+
+For a finding about *missing caller authentication*, an empty flow field means
+unspecified, not anonymous. Review the caller, receiver and **all affected
+scenarios**. Confirm the caller facts before comparing supported methods. SDS can
+record a managed identity or client-certificate contract when it fits the flow,
+the active authentication library and the receiver policy. It never replaces a
+recorded method or fills in application IDs, audiences, or permissions. If the
+scenarios disagree or the evidence is missing, leave the flow alone and select
+verification Work instead.
+
+**Repair diagram instead** is separate from creating Work. Confirm the caller
+facts, choose the supported contract, then **Preview diagram change** and
+**Apply to diagram**. No written confirmation is required. The finding stays
+Active: design intent is not production verification. A model change, including
+a posted comment, invalidates the old preview. **Refresh draft** retains edited
+wording but requires fresh confirmation of the contract.
 
 If you skipped AI, use the earlier **Confirm case-text retention** Work card
 instead: check its Name, Description, Task type, and severity, leave Link blank,
@@ -783,8 +816,9 @@ and set **Submission decision** to **Accept**.
 - **Reopen** moves a finding back to **Needs triage** and keeps your earlier
   decision for reference. **Keep decision** confirms it again.
 - **Undo** reverses the last decision, including the work item it created.
-- **Delete** is available only for threat notes you wrote. Generated findings
-  would return on the next run, so use **Not an issue** instead.
+- **Delete** is available only for threat notes you wrote. Historical **Not an
+  issue** decisions retain their original dismissal reason and can be reopened.
+  New decisions offer only **Fix** and **Accept risk**.
 
 A decision survives the next analysis. A finding returns to **Needs triage** when
 its evidence changes: the diagram elements an AI finding refers to, or what the
@@ -793,8 +827,10 @@ If AI words a finding differently, SDS points to your earlier decision and lets
 you reuse it. It never reuses a decision for you, because different wording can
 mean a different problem.
 
-Do not choose **Not an issue** merely because the diagram labels a control as
-present; the label alone does not prove the control is implemented.
+If a fully evaluated analyzer rule stops reporting a finding with a decision,
+discussion or reviewer fields, its history stays under **Triaged → No longer
+reported by Analyze**. It can return to triage if the rule triggers again.
+An unavailable rule or a model recheck never certifies the deployed control.
 
 #### Hand off security requirements to developers
 

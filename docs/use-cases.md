@@ -217,7 +217,7 @@ flowchart LR
   1. The reviewer chooses **Review > Analyze**. Local rules run across the whole document, not only the visible scenario.
   2. **Review > Findings** brings together analyzer rules, saved notes, service-model deviations and retained AI findings. The reviewer can preview an exact diagram target without leaving the STRIDE review queue.
   3. The author corrects the model and the reviewer runs Analyze again. Changed evidence returns to **Needs triage**; unchanged decisions and replies are retained.
-  4. The reviewer chooses **Fix**, **Accept risk**, or **Not an issue**. Fix creates linked Work; deviations retain their explanation-only workflow.
+  4. The reviewer chooses **Fix** or **Accept risk**. Fix can create or link local Work; a supported diagram edit requires its own preview and explicit Apply. Earlier dismissals stay readable and can be reopened. Deviations remain explanation-only.
 - **Alternatives:** A rule or required definition is unavailable; the finding is kept and labeled **Not re-evaluated** rather than cleared. A Custom Library adds required-field or GUID checks.
 - **Outcome:** A reconciled, reviewable list of findings.
 - **Does not establish:** A clean Analyze run or zero STRIDE count does not mean the design is secure or compliant. Category labels organize evidence, not verified threats. Resolution records a decision, not a fix.
@@ -250,8 +250,8 @@ flowchart LR
 - **Goal:** Turn review outcomes into reviewed, tracked work.
 - **Preconditions:** Findings or review decisions to act on.
 - **Main flow:**
-  1. The reviewer creates a work item by hand or chooses **Fix** on a finding and selects Bug or Task.
-  2. The reviewer sets name, description, type (Bug or Task), severity and optional weakness type, then chooses **Accept**.
+  1. The reviewer creates a work item by hand, chooses **Create Task** or **Create Bug** in a finding's Fix draft, or links existing Work by its exact ID.
+  2. Creating Work from Fix accepts it locally. For manually created Work, the reviewer checks the description, type, severity and optional weakness type, then chooses **Accept**. Linking an existing item does not change its content or acceptance.
   3. The reviewer exports **ADO CSV** or the **ADO Excel template** for bulk import.
 - **Alternatives:** In an ADO-enabled build, the reviewer signs in and explicitly submits accepted items. The browser journal and item's Link block unsafe resubmission. An ambiguous creation result needs reconciliation before retrying; the journal is not a duplicate guarantee across browsers or cleared storage.
 - **Outcome:** A reviewed work list, exported or submitted.

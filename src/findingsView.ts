@@ -144,16 +144,17 @@ export function collectFindings(input: FindingsInput): Finding[] {
     for (const ai of input.assistantFindings) {
       const review = reviewState(ai, workItemIds);
       const scenarioId = ai.analyzed?.scenarioId ?? analysis?.scenarioId;
-      const similar = review.decided || ai.decision ? undefined : decided.find(earlier => similarConcern(earlier, ai));
+      const similar = review.decided || ai.decision || ai.reviewerFields ? undefined :
+        decided.find(earlier => earlier.decision?.outcome !== "not-an-issue" && similarConcern(earlier, ai));
       const identity: FindingIdentity = { kind: "ai", id: ai.id, analysis, documentSessionId: input.documentSessionId };
       const target = ai.focusReference;
       records.push({
         key: findingKey(identity), identity, source: "ai",
         sourceDescription: "Saved AI finding; suggestions have not been independently verified.",
-        title: ai.title || "Untitled finding",
-        found: ai.rationale.trim() || "No description was returned.",
+        title: ai.reviewerFields?.title || ai.title || "Untitled finding",
+        found: ai.reviewerFields?.description || ai.rationale.trim() || "No description was returned.",
         why: ai.rationale.trim() || "No rationale was returned.",
-        next: ai.recommendation.trim() || "No recommendation was returned.",
+        next: ai.reviewerFields?.fix || ai.recommendation.trim() || "No recommendation was returned.",
         recorded: { why: !!ai.rationale.trim(), next: !!ai.recommendation.trim() },
         review, severity: effectiveSeverity(ai), section: "concern", workItemId: ai.decision?.workItemId,
         ...(similar ? { similar } : {}),
@@ -178,14 +179,14 @@ export function collectFindings(input: FindingsInput): Finding[] {
       source: issue.kind ? "rules" : "review",
       sourceDescription: issue.kind ? `Recorded analyzer rule: ${issue.kind}.`
         : issue.origin === "authored-threat" ? "Authored threat note." : "Saved finding; original source not recorded.",
-      title: issue.title || "Untitled finding",
-      found: issue.description.trim() || "No description is recorded.",
+      title: issue.reviewerFields?.title || issue.title || "Untitled finding",
+      found: issue.reviewerFields?.description || issue.description.trim() || "No description is recorded.",
       why: issue.justification?.trim() || (issue.kind ? issue.description.trim() : "") || "No separate rationale is recorded.",
-      next: issue.kind === "Edge_auth_not_accepted"
+      next: issue.reviewerFields?.fix ?? (issue.kind === "Edge_auth_not_accepted"
         ? "Update the edge's auth selection or adjust the target node's type policy."
-        : "No separate recommendation is recorded. Review the saved description and discussion.",
+        : "No separate recommendation is recorded. Review the saved description and discussion."),
       recorded: { why: !!(issue.justification?.trim() || (issue.kind && issue.description.trim())),
-        next: issue.kind === "Edge_auth_not_accepted" },
+        next: !!issue.reviewerFields?.fix || issue.kind === "Edge_auth_not_accepted" },
       review: reviewState(issue, workItemIds), severity: issue.severity, workItemId: issue.decision?.workItemId,
       section: issue.kind && MODEL_GAP_KINDS.has(issue.kind) ? "gap" : "concern",
       scenarioIds: issueScenarios(doc, issue),
@@ -283,6 +284,7 @@ export function findingSections(records: readonly Finding[], view: FindingsView)
     section("accept-risk", "Accepted risk", finding => finding.review.outcome === "accept-risk"),
     section("not-an-issue", "Not an issue", finding => finding.review.outcome === "not-an-issue"),
     section("earlier", "Resolved before triage was recorded", finding => finding.review.outcome === "earlier"),
+    section("not-reported", "No longer reported by Analyze", finding => finding.review.outcome === "not-reported"),
   ];
   return sections.filter(item => item.entries.length);
 }

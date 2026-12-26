@@ -1,7 +1,7 @@
 import { normalizeWorkItem, workItemFromFinding, workItemFromIssues } from "./workItems";
 import {
   uid, type DismissalReason, type FindingSeverity, type PsDocument, type PsFinding, type PsFindingAnalysis,
-  type PsIssue, type ReviewDecision, type ReviewOutcome,
+  type PsIssue, type ReviewDecision, type ReviewOutcome, type FindingFields,
 } from "./types";
 import type { WorkItemType } from "../shared/adoContract";
 
@@ -13,17 +13,18 @@ export const DISMISSAL_LABELS: Record<DismissalReason, string> = {
 };
 
 export type FindingRef = { kind: "issue" | "ai"; id: string };
+export type FindingRatingEdit = { value: FindingSeverity | undefined };
 export type DecisionInput =
-  | { outcome: "fix"; workItemType: WorkItemType; severity: FindingSeverity }
-  | { outcome: "accept-risk"; reason: string; owner: string }
-  | { outcome: "not-an-issue"; dismissal: DismissalReason; reason?: string };
+  | { outcome: "fix"; workItemType: WorkItemType; severity: FindingSeverity; memberRating?: FindingRatingEdit }
+  | { outcome: "accept-risk"; reason: string; owner: string };
 type ReviewRecord = Pick<PsFinding, "status" | "decision" | "accepted">;
-export type ReviewState = { decided: boolean; outcome?: ReviewOutcome | "earlier"; note?: string };
+export type ReviewState = { decided: boolean; outcome?: ReviewOutcome | "earlier" | "not-reported"; note?: string };
 
 // Status can be changed by older clients and the CLI, so an Active record is never
 // presented as an accepted risk or a dismissal.
-export function reviewState(record: ReviewRecord, workItemIds: ReadonlySet<string>): ReviewState {
+export function reviewState(record: ReviewRecord & { ruleCleared?: true }, workItemIds: ReadonlySet<string>): ReviewState {
   const { decision } = record;
+  if (record.ruleCleared) return { decided: true, outcome: "not-reported", note: "No longer reported by Analyze. Production has not been verified." };
   if (!decision) {
     return record.status === "Resolved" || record.accepted ? { decided: true, outcome: "earlier" } : { decided: false };
   }
@@ -111,10 +112,11 @@ const sameConcern = (left: PsFinding, right: PsFinding) => titleKey(left) === ti
   && referenceKey(left) === referenceKey(right) && categoryKey(left) === categoryKey(right);
 
 const isReviewed = (finding: PsFinding) =>
-  !!finding.decision || finding.status === "Resolved" || !!finding.accepted || !!finding.reviewSeverity;
+  !!finding.decision || finding.status === "Resolved" || !!finding.accepted || !!finding.reviewSeverity || !!finding.reviewerFields;
 
 const carryReview = (from: PsFinding, to: PsFinding): PsFinding => ({
   ...to, id: from.id, status: from.status,
+  ...(from.reviewerFields ? { reviewerFields: from.reviewerFields } : {}),
   ...(from.decision ? { decision: from.decision } : {}),
   ...(from.reviewSeverity ? { reviewSeverity: from.reviewSeverity } : {}),
   ...(from.accepted !== undefined ? { accepted: from.accepted } : {}),
@@ -189,27 +191,45 @@ const outcomeStatus = (outcome: ReviewOutcome) => outcome === "fix" ? "Active" a
 export function decideFindings(
   doc: PsDocument, refs: readonly FindingRef[], input: DecisionInput, stamp: { now: number; workItemId: string },
 ): PsDocument {
-  if (input.outcome === "accept-risk" && (!input.reason.trim() || !input.owner.trim())) {
+  if (input.outcome === "fix") return recordFindingFix(applyFindingRatingEdit(doc, refs, input.memberRating), refs, stamp, input);
+  if (input.outcome !== "accept-risk") throw new Error("Choose Fix or Accept risk for a new decision.");
+  if (!input.reason.trim() || !input.owner.trim()) {
     throw new Error("Accepting a risk needs a reason and an owner.");
   }
   const decision: ReviewDecision = {
     outcome: input.outcome, decidedAt: stamp.now,
-    ...(input.outcome === "fix" ? { workItemId: stamp.workItemId } : {}),
-    ...(input.outcome === "accept-risk" ? { reason: input.reason.trim(), owner: input.owner.trim() } : {}),
-    ...(input.outcome === "not-an-issue" ? {
-      dismissal: input.dismissal, ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
-    } : {}),
+    reason: input.reason.trim(), owner: input.owner.trim(),
   };
   const status = outcomeStatus(input.outcome);
-  const severity = input.outcome === "fix" ? input.severity : undefined;
-  const next = updateRecords(doc, refs, {
-    issue: issue => ({ ...issue, status, decision, ...(severity ? { severity } : {}) }),
+  return updateRecords(doc, refs, {
+    issue: issue => ({ ...issue, status, decision }),
     ai: ({ accepted, ...finding }) => ({
       ...finding, status, decision: { ...decision, evidence: evidenceFingerprint(doc, finding) },
-      ...(severity && severity !== effectiveSeverity(finding) ? { reviewSeverity: severity } : {}),
     }),
   });
-  if (input.outcome !== "fix") return next;
+}
+
+export type FindingWork = Pick<Extract<DecisionInput, { outcome: "fix" }>, "severity" | "workItemType">;
+
+export function recordFindingFix(
+  doc: PsDocument, refs: readonly FindingRef[], stamp: { now: number; workItemId: string },
+  work?: FindingWork, summary?: string, fields?: FindingFields, existingWorkId?: string,
+): PsDocument {
+  const existing = refs.map(ref => (ref.kind === "issue" ? doc.issues : doc.findings)?.find(r => r.id === ref.id)?.decision?.workItemId)
+    .map(id => doc.workItems.find(item => item.id === id)?.id);
+  const linked = existing.find(Boolean);
+  if (linked && existing.some(id => id !== linked)) throw new Error("These findings have different Work links. Review each member separately.");
+  if (existingWorkId && (doc.workItems.filter(w => w.id === existingWorkId).length !== 1 || linked && linked !== existingWorkId))
+    throw new Error("Cannot replace the existing Work link.");
+  const decision: ReviewDecision = { outcome: "fix", decidedAt: stamp.now,
+    ...(linked || existingWorkId || work ? { workItemId: linked ?? existingWorkId ?? stamp.workItemId } : {}), ...(summary ? { reason: summary } : {}) };
+  const next = updateRecords(doc, refs, {
+    issue: issue => ({ ...issue, status: "Active", decision }),
+    ai: ({ accepted, ...finding }) => ({ ...finding, status: "Active",
+      decision: { ...decision, evidence: evidenceFingerprint(doc, finding) },
+    }),
+  });
+  if (!work || linked) return next;
   const ids = new Set(refs.map(ref => `${ref.kind}:${ref.id}`));
   const issues = doc.issues.filter(issue => ids.has(`issue:${issue.id}`));
   const findings = (doc.findings ?? []).filter(finding => ids.has(`ai:${finding.id}`));
@@ -218,12 +238,17 @@ export function decideFindings(
   }
   const [ai] = findings;
   const draft = ai
-    ? workItemFromFinding({ ...ai, severity: input.severity, workItemType: input.workItemType },
+    ? workItemFromFinding({ ...ai, ...(fields ? { title: fields.title, rationale: fields.description, recommendation: fields.fix } : {}),
+        severity: work.severity, workItemType: work.workItemType },
         ai.analyzed ?? doc.findingAnalysis ?? null)
-    : workItemFromIssues(doc, issues, input.severity, input.workItemType);
+    : workItemFromIssues(doc, fields ? issues.map(issue => ({ ...issue, description: fields.description,
+        ...(issues.length === 1 ? { title: fields.title } : {}) })) : issues,
+        work.severity, work.workItemType);
   // Choosing Fix is the acceptance. ADO submission still needs its own explicit confirmation.
   return { ...next, workItems: [...next.workItems,
-    normalizeWorkItem({ ...draft, id: stamp.workItemId, decision: "accepted" })] };
+    normalizeWorkItem({ ...draft, id: stamp.workItemId, decision: "accepted",
+      ...(fields ? { title: fields.title, description: [draft.description,
+        ...(!ai ? [`Proposed fix:\n${fields.fix}`] : []), `Verify:\n${fields.verification}`].join("\n\n") } : {}) })] };
 }
 
 export function keepDecision(doc: PsDocument, refs: readonly FindingRef[], now: number): PsDocument {
@@ -248,7 +273,8 @@ export function keepDecision(doc: PsDocument, refs: readonly FindingRef[], now: 
 export function adoptDecision(doc: PsDocument, id: string, earlierId: string, now: number): PsDocument {
   const finding = doc.findings?.find(item => item.id === id);
   const earlier = doc.findings?.find(item => item.id === earlierId);
-  if (!finding || !earlier?.decision || id === earlierId || !similarConcern(finding, earlier)) {
+  if (!finding || finding.reviewerFields || !earlier?.decision || earlier.decision.outcome === "not-an-issue" ||
+    id === earlierId || !similarConcern(finding, earlier)) {
     throw new Error("The earlier decision is no longer available.");
   }
   const merged = { ...doc, findings: doc.findings!.filter(item => item.id !== earlierId)
@@ -271,4 +297,9 @@ export function rateFindings(doc: PsDocument, refs: readonly FindingRef[], sever
       ...finding, ...(severity && severity !== finding.severity ? { reviewSeverity: severity } : {}),
     }),
   });
+}
+
+export function applyFindingRatingEdit(doc: PsDocument, refs: readonly FindingRef[], edit?: FindingRatingEdit): PsDocument {
+  // Blank in a group means "keep member ratings"; an individual rating can be cleared.
+  return edit && (refs.length === 1 || edit.value !== undefined) ? rateFindings(doc, refs, edit.value) : doc;
 }

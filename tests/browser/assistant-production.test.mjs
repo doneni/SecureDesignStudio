@@ -8,7 +8,7 @@ import { unzipSync, strFromU8, zipSync } from "fflate";
 import { DOMParser } from "@xmldom/xmldom";
 import { modelFixture, autosaveKey, publicPowerPlatformPrompt, publicPowerPlatformDesignFixture } from "./fixture.mjs";
 import { until } from "./harness.mjs";
-import { findingsFixture } from "./findings-contracts.mjs";
+import { findingsFixture, offlineWorkDraft, openDraftDisclosure } from "./findings-contracts.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const origin = "http://localhost:5173";
@@ -440,6 +440,220 @@ const PLANNED_NODE_TYPES = ["nt_browser", "PowerPages", "CopilotStudio", "Datave
 
 const scenario = page => page.getByRole("combobox", { name: "Scenario", exact: true });
 
+test("standalone: editable Work and exact source comments remain available without AI", () =>
+  run(async ({ page, requests }) => {
+    await offlineWorkDraft({ page });
+    assert.deepEqual(requests, []);
+  }, { standalone: true, greenfield: true }));
+
+test("standalone: payment findings prefill specific controls and explicitly link to existing Work without modifying it", async () => {
+  const sample = JSON.parse(await readFile(resolve(root, "samples", "payment-processing.tma"), "utf8"));
+  await run(async ({ page, requests, importModel }) => {
+    await page.getByRole("tab", { name: /^Findings\b/ }).click();
+    const initial = (await savedState(page)).doc;
+    const existing = initial.workItems.find(w => w.id === "wi_reference_controls");
+    assert.ok(existing);
+    for (const [id, expectedControl, expectedCheck] of [
+      ["i_sample_1", /buyer subject.*order reference[\s\S]*authoritative amount\/currency/i, /subject\/order binding.*server-side price/i],
+      ["i_sample_2", /processor certificate.*matching order\/amount\/currency.*unique event ID/i, /expired\/duplicate event rejection/i],
+    ]) {
+      const card = page.locator(`[data-finding-entry][data-finding-id="${id}"]`);
+      await card.getByRole("button", { name: "Fix", exact: true }).click();
+      assert.deepEqual(await card.getByRole("textbox").evaluateAll(items => items.map(item => item.closest("label").firstChild.textContent)), ["Proposed fix", "How to verify"]);
+      assert.equal(await card.getByRole("combobox", { name: "Severity", exact: true }).count(), 1);
+      assert.equal(await card.locator(".ps-finding-card-main").isVisible(), false);
+      assert.match(await card.getByRole("textbox", { name: "Proposed fix", exact: true }).inputValue(), expectedControl);
+      assert.match(await card.getByLabel("How to verify").inputValue(), expectedCheck);
+      assert.equal(await card.getByText("Repair diagram instead").count(), 0);
+      await card.getByLabel("Severity", { exact: true }).selectOption("high");
+      await card.getByRole("button", { name: "Create Task", exact: true }).click();
+      await card.waitFor({ state: "detached" });
+      const created = (await savedState(page)).doc;
+      assert.equal(created.workItems.at(-1).id, created.issues.find(i => i.id === id).decision.workItemId);
+      assert.equal(created.workItems.at(-1).workItemType, "Task");
+      assert.match(created.workItems.at(-1).description, expectedCheck);
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
+      await card.getByRole("button", { name: "Fix", exact: true }).click();
+      await openDraftDisclosure(page, card.getByText("Link existing Work instead", { exact: true }));
+      assert.equal(await card.getByLabel("Existing work item").inputValue(), "", "No auto-matching on titles or text");
+      await card.getByLabel("Existing work item").selectOption(existing.id);
+      await card.getByRole("button", { name: "Link selected item" }).click();
+      await card.waitFor({ state: "detached" });
+    }
+    const linked = (await savedState(page)).doc;
+    assert.deepEqual(linked.workItems, initial.workItems, "Even pending Work is never accepted, rewritten or submitted by linking");
+    assert.deepEqual(linked.edges, initial.edges);
+    for (const id of ["i_sample_1", "i_sample_2"]) {
+      const issue = linked.issues.find(i => i.id === id);
+      assert.equal(issue.decision.workItemId, existing.id);
+      assert.deepEqual(issue.replies, initial.issues.find(i => i.id === id).replies);
+    }
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    assert.equal((await savedState(page)).doc.issues.find(i => i.id === "i_sample_2").decision, undefined);
+    await page.getByRole("button", { name: /^Redo/ }).click();
+    await importModel(await nativeExport(page));
+    await page.getByRole("tab", { name: /^Work\b/ }).click();
+    const work = page.locator('[data-review-kind="work"][data-review-id="wi_reference_controls"]');
+    await work.getByRole("button", { name: /i_sample_2/ }).click();
+    assert.equal(await commonDetail(page).getAttribute("data-finding-id"), "i_sample_2");
+    await commonDetail(page).getByRole("button", { name: "Reopen", exact: true }).click();
+    await commonDetail(page).getByRole("button", { name: "Fix", exact: true }).click();
+    assert.equal(await commonDetail(page).getByRole("button", { name: "Create Task" }).count(), 0);
+    await commonDetail(page).getByRole("button", { name: "Open work item", exact: true }).click();
+    await work.waitFor();
+    assert.deepEqual((await savedState(page)).doc.workItems, initial.workItems);
+    assert.deepEqual(requests, []);
+  }, { standalone: true, initial: sample });
+});
+
+test("standalone: compact finding header preserves edits across floating and popup, cancellation writes nothing", async () => {
+  const sample = JSON.parse(await readFile(resolve(root, "samples", "payment-processing.tma"), "utf8"));
+  await run(async ({ page }) => {
+    const id = "i_sample_1";
+    await page.getByRole("tab", { name: /^Findings\b/ }).click();
+    await page.locator(`[data-finding-entry][data-finding-id="${id}"]`).getByRole("button", { name: "Details", exact: true }).click();
+    const detail = commonDetail(page), before = (await savedState(page)).doc;
+    const fix = detail.getByRole("button", { name: "Fix", exact: true });
+    await fix.focus(); await page.keyboard.press("Enter");
+    const header = detail.getByLabel("Charge against another order, Not rated. Edit finding details", { exact: true });
+    await until(() => header.evaluate(el => el === el.ownerDocument.activeElement), "focus reaches the compact header");
+    await page.keyboard.press("Space");
+    await detail.getByRole("textbox", { name: "Title", exact: true }).fill("Review order ownership");
+    await detail.getByRole("textbox", { name: "Problem", exact: true }).fill("Verify that the order belongs to the buyer.");
+    const renamed = detail.getByLabel("Review order ownership, Not rated. Edit finding details", { exact: true });
+    await renamed.press("Enter");
+    assert.equal(await detail.getByRole("textbox", { name: "Title", exact: true }).count(), 0);
+    const draft = detail.getByRole("textbox", { name: "Proposed fix", exact: true });
+    await draft.fill("Verify subject and order binding before charging.");
+    await page.getByRole("combobox", { name: "Inspector display", exact: true }).selectOption("floating");
+    assert.equal(await draft.inputValue(), "Verify subject and order binding before charging.");
+    const popup = await popOutReview(page);
+    await popup.setViewportSize({ width: 320, height: 480 });
+    const child = commonDetail(popup);
+    assert.equal(await child.getByRole("textbox").count(), 2);
+    assert.equal(await child.getByRole("combobox", { name: "Severity", exact: true }).count(), 1);
+    assert.equal(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    const cancel = child.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.focus(); await popup.keyboard.press("Enter");
+    await until(() => child.getByRole("button", { name: "Fix", exact: true }).evaluate(el =>
+      el.ownerDocument.activeElement === el), "Cancel restores focus to the original popup Fix button");
+    assert.deepEqual((await savedState(page)).doc, before);
+  }, { standalone: true, initial: sample });
+});
+
+test("production: Suggest fix uses only the approved payment excerpt, never rewrites metadata, and changes only the draft", async () => {
+  const model = JSON.parse(await readFile(resolve(root, "samples", "payment-processing.tma"), "utf8"));
+  const rule = model.doc.issues.find(issue => issue.id === "i_sample_2");
+  await run(async ({ page, requests, importModel }) => {
+    await scenario(page).selectOption("");
+    await page.getByRole("tab", { name: /^Findings\b/ }).click();
+    await page.locator('[data-finding-entry][data-finding-id="i_sample_2"]').getByRole("button", { name: "Details", exact: true }).click();
+    const detail = commonDetail(page);
+    const before = (await savedState(page)).doc;
+    await detail.getByRole("button", { name: "Fix", exact: true }).click();
+    assert.equal(await detail.getByRole("textbox").count(), 2);
+    assert.equal(await detail.getByRole("combobox", { name: "Severity", exact: true }).count(), 1);
+    await openDraftDisclosure(page, detail.getByText("Suggest fix", { exact: true }));
+    const excerpt = detail.getByLabel("Finding excerpt");
+    assert.equal(await excerpt.inputValue(), `${rule.title}\n\n${rule.description}`);
+    await excerpt.fill("Confirm the receiver contract.");
+    assert.deepEqual(requests, []);
+    const ask = detail.getByRole("button", { name: "Send to AI" });
+    await ask.click();
+    await detail.getByRole("alert").filter({ hasText: "AI may suggest only the fix and verification fields" }).waitFor();
+    assert.match(await detail.getByLabel(`${rule.title}, Not rated. Edit finding details`, { exact: true }).innerText(), new RegExp(rule.title));
+    await ask.click();
+    await detail.getByRole("button", { name: "Use suggested fix" }).click();
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[0], { mode: "chat", question: requests[1].question, context: { findingExcerpt: "Confirm the receiver contract." } });
+    assert.deepEqual(requests[1], requests[0]);
+    assert.match(requests[0].question, /exactly two nonempty plain-text fields: fix and verification/);
+    assert.equal(await detail.getByRole("textbox", { name: "Proposed fix", exact: true }).inputValue(), "Identify the intended caller.");
+    assert.deepEqual((await savedState(page)).doc, before);
+    await detail.getByLabel("How to verify").fill("Compare the owner-approved contract to the receiver configuration.");
+    await detail.locator(".ps-finding-repair").getByLabel("Severity", { exact: true }).selectOption("high");
+    await detail.getByRole("button", { name: "Create Bug" }).click();
+    const after = (await savedState(page)).doc;
+    const reviewed = after.issues.find(issue => issue.id === rule.id);
+    assert.deepEqual(reviewed.replies, rule.replies);
+    assert.equal(reviewed.title, rule.title);
+    assert.equal(reviewed.description, rule.description);
+    assert.equal(reviewed.reviewerFields.title, undefined);
+    assert.equal(reviewed.reviewerFields.description, undefined);
+    assert.deepEqual(after.issues.filter(i => i.id !== rule.id), before.issues.filter(i => i.id !== rule.id));
+    assert.deepEqual(after.edges, before.edges);
+    assert.equal(after.workItems.at(-1).id, reviewed.decision.workItemId);
+    assert.ok(after.workItems.at(-1).description.includes(reviewed.reviewerFields.verification));
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    assert.deepEqual((await savedState(page)).doc, before);
+    await page.getByRole("button", { name: /^Redo/ }).click();
+    assert.deepEqual((await savedState(page)).doc, after);
+    await importModel(await nativeExport(page));
+    assert.deepEqual((await savedState(page)).doc.issues, after.issues);
+    assert.equal(requests.length, 2);
+  }, { initial: model, designer: true, respond: ({ route, index }) => reply(route, {
+    answer: JSON.stringify({ ...(index ? {} : { title: "Unrequested metadata" }),
+      fix: "Identify the intended caller.", verification: "Check the approved design." }), references: [], findings: [],
+  }) });
+});
+
+test("production: shared flow repair discusses exact findings, previews, applies and undoes without submitting Work", async () => {
+  const model = fixture();
+  const policy = model.doc.nodeTypes[0].definition;
+  delete policy.policyStatus;
+  policy.allowedAuthMethods = ["EntraManagedIdentity", "ClientCertificateMtls"].map(id => ({ id, status: "Allowed" }));
+  policy.allowedDataTypes = [{ id: "*", retention: "*", action: "Deny" }];
+  const shared = model.doc.edges[0];
+  shared.protocolId = "https";
+  model.doc.scenarios[1].edgeIds.push(shared.id);
+  model.doc.scenarios[1].nodeIds.push(shared.source);
+  model.doc.scenarios[1].edgeNumbers[shared.id] = 2;
+  model.doc.issues.push({ id: "i_shared", origin: "authored-threat", title: "Caller authentication is not documented",
+    description: "The shared flow has no recorded caller authentication.", targetKind: "edge", targetId: shared.id,
+    scenarioIds: ["s_primary"], createdAt: 10, replies: [], status: "Active" });
+  model.doc.nodes[2].description = "UNRELATED_INTERIOR_NOT_FOR_CHAT";
+  await run(async ({ page, requests, importModel }) => {
+    await page.getByRole("tab", { name: /^Findings\b/ }).click();
+    const card = page.locator('[data-finding-entry][data-finding-id="i_shared"]');
+    const fix = card.getByRole("button", { name: "Fix", exact: true });
+    await fix.click();
+    await card.getByRole("button", { name: "Cancel", exact: true }).click();
+    await until(() => fix.evaluate(el => el.ownerDocument.activeElement === el), "Cancel restores the exact Fix trigger");
+    const before = (await savedState(page)).doc;
+    await fix.click();
+    await openDraftDisclosure(page, card.getByText("Repair diagram instead", { exact: true }));
+    assert.match(await card.innerText(), /Primary \(s_primary\).*Archive \(s_archive\)/);
+    assert.match(await card.innerText(), /Unspecified does not mean anonymous/);
+    await card.getByLabel(/Azure-hosted workload/).check();
+    await card.getByLabel(/caller can present a client certificate/).check();
+    const repair = card.locator(".ps-finding-repair");
+    assert.equal(await repair.getByRole("button", { name: "Preview diagram change" }).isDisabled(), true);
+    await repair.getByLabel(/Record Client certificate/i).check();
+    await repair.getByRole("button", { name: "Preview diagram change" }).click();
+    assert.match(await repair.innerText(), /doc.edges\[id=e_request\].authenticationTypes[\s\S]*ClientCertificateMtls/);
+    assert.deepEqual((await savedState(page)).doc, before, "Neither discussion nor preview writes");
+    await repair.getByRole("button", { name: "Apply to diagram" }).click();
+    await commonDetail(page).getByRole("heading", { name: "Caller authentication is not documented" }).waitFor();
+    const after = (await savedState(page)).doc;
+    assert.deepEqual(after.edges, before.edges.map(e => e.id === shared.id ? { ...e, authenticationTypes: ["ClientCertificateMtls"] } : e));
+    assert.deepEqual(after.workItems, before.workItems);
+    assert.equal(after.issues.find(i => i.id === "i_shared").status, "Active");
+    assert.equal(JSON.stringify(after).includes("Synthetic advisory only"), false);
+    assert.equal(await page.locator(".react-flow").isVisible(), true);
+    await commonDetail(page).getByRole("button", { name: /^View affected element:/ }).click();
+    await expectSelected(page, "edge", shared.id);
+    assert.equal(await commonDetail(page).isVisible(), true);
+    await page.getByRole("button", { name: /^Undo/ }).click();
+    assert.deepEqual((await savedState(page)).doc, before);
+    await page.getByRole("button", { name: /^Redo/ }).click();
+    assert.deepEqual((await savedState(page)).doc, after);
+    const saved = await nativeExport(page);
+    await importModel(saved);
+    assert.deepEqual((await savedState(page)).doc.issues, after.issues);
+    assert.equal(requests.length, 0, "Applying and reopening do not contact AI");
+  }, { initial: model, designer: true, respond: ({ route }) => reply(route, { answer: "Synthetic advisory only.", references: [], findings: [] }) });
+});
+
 test("production: Fix transfers full finding context and severity as one accepted, undoable work item", async () => {
   const severities = ["critical", "high", "medium", "low"];
   const input = fixture();
@@ -457,7 +671,7 @@ test("production: Fix transfers full finding context and severity as one accepte
       await card.getByRole("button", { name: "Fix", exact: true }).click();
       const create = card.getByRole("button", { name: `Create ${workItemType}`, exact: true });
       if (index === 0) {
-        for (const control of [card.locator(".ps-finding-decision select"), create]) {
+        for (const control of [card.getByRole("textbox", { name: "Proposed fix", exact: true }), create]) {
           await control.scrollIntoViewIfNeeded();
           const bounds = await control.boundingBox();
           assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 321, "Fix controls fit 320px");
@@ -662,7 +876,8 @@ test("production: decisions survive an AI rerun, reopen on changed evidence and 
     assert.deepEqual((await savedState(page)).doc, fixed);
     await decide("Node finding", "Accept risk", detail => detail.getByLabel("Reason", { exact: true }).fill("Internal only"),
       detail => detail.getByLabel("Risk owner", { exact: true }).fill("Dana"), press("Save accepted risk"));
-    await decide("Boundary finding", "Not an issue", press("Duplicate"));
+    await decide("Boundary finding", "Accept risk", detail => detail.getByLabel("Reason", { exact: true }).fill("Test perimeter"),
+      detail => detail.getByLabel("Risk owner").fill("Test owner"), press("Save accepted risk"));
     const reviewed = (await savedState(page)).doc;
     await page.reload();
     await page.getByRole("tab", { name: /^Findings\b/ }).click();

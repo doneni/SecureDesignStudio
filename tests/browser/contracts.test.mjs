@@ -120,33 +120,43 @@ test("regression: triage decisions keep native files, history and recovery in st
     const before = (await saved()).doc;
     const view = name => page.getByRole("group", { name: "Findings view" }).getByRole("button", { name: new RegExp(`^${name}`) });
     const undo = page.getByRole("button", { name: /^Undo/ });
+    const first = card("f_lifecycle_0");
+    const accept = first.getByRole("button", { name: "Accept risk", exact: true });
+    const reason = first.getByLabel("Reason", { exact: true });
+    const owner = first.getByLabel("Risk owner");
+    const save = first.getByRole("button", { name: "Save accepted risk", exact: true });
+    await accept.focus();
+    await page.keyboard.press("Enter");
+    await until(() => reason.evaluate(control => control === document.activeElement), "the form takes keyboard focus");
+    assert.equal(await owner.inputValue(), "", "The first decision starts with no owner");
+    await reason.fill("Lab only");
+    assert.equal(await save.isDisabled(), true, "A reason alone cannot accept the risk");
+    await page.keyboard.press("Escape");
+    await until(() => accept.evaluate(control => control === document.activeElement), "Cancel returns to its own action");
+    assert.deepEqual((await saved()).doc, before);
     for (const finding of input.doc.findings) {
       const current = card(finding.id);
       assert.equal(await current.getByRole("button", { name: "Delete", exact: true }).count(), 0,
         "A dismissed AI finding stays on record, so a rerun cannot bring it back as new");
-      await current.getByRole("button", { name: "Not an issue", exact: true }).click();
-      await current.getByRole("button", { name: "False positive", exact: true }).click();
+      assert.equal(await current.getByRole("button", { name: "Not an issue", exact: true }).count(), 0);
+      await current.getByRole("button", { name: "Accept risk", exact: true }).click();
+      await current.getByLabel("Reason", { exact: true }).fill("Synthetic only");
+      await current.getByLabel("Risk owner").fill("Test owner");
+      await current.getByRole("button", { name: "Save accepted risk" }).click();
       await current.waitFor({ state: "detached" });
       const item = (await saved()).doc.findings.find(item => item.id === finding.id);
-      assert.deepEqual([item.status, item.decision.outcome, item.decision.dismissal], ["Resolved", "not-an-issue", "false-positive"]);
+      assert.deepEqual([item.status, item.decision.outcome, item.decision.owner], ["Resolved", "accept-risk", "Test owner"]);
       await undo.click();
       assert.deepEqual((await saved()).doc, before, "One Undo restores the exact record, including one without a diagram target");
     }
-    const first = card("f_lifecycle_0");
-    const accept = first.getByRole("button", { name: "Accept risk", exact: true });
     await accept.focus();
     await page.keyboard.press("Enter");
-    const reason = first.getByLabel("Reason", { exact: true });
-    await until(() => reason.evaluate(control => control === document.activeElement), "the form takes keyboard focus");
+    assert.equal(await owner.inputValue(), "Test owner", "The last explicitly saved owner is offered again");
+    assert.equal(await reason.inputValue(), "", "The new decision still needs its own reason");
+    assert.equal(await save.isDisabled(), true);
     await reason.fill("Lab only");
-    const save = first.getByRole("button", { name: "Save accepted risk", exact: true });
-    assert.equal(await save.isDisabled(), true, "A risk needs an owner");
-    await page.keyboard.press("Escape");
-    await until(() => accept.evaluate(control => control === document.activeElement), "Cancel returns to its own action");
-    assert.deepEqual((await saved()).doc, before);
-    await page.keyboard.press("Enter");
-    await reason.fill("Lab only");
-    await first.getByLabel("Risk owner", { exact: true }).fill("Dana");
+    assert.equal(await save.isEnabled(), true);
+    await owner.fill("Dana");
     await save.click();
     await first.waitFor({ state: "detached" });
     await until(() => card("f_lifecycle_1").getByRole("button", { name: /^Focus finding:/ })
@@ -197,8 +207,8 @@ test("usability: finding lifecycle actions remain keyboard reachable in narrow a
     await page.setViewportSize({ width: 320, height: 480 });
     await page.getByRole("tab", { name: /^Findings\b/ }).click();
     const last = page.locator('.ps-finding-card[data-finding-id="f_keyboard_2"]');
-    await last.getByRole("button", { name: "Not an issue", exact: true }).click();
-    for (const name of ["Details", "Fix", "Accept risk", "Not an issue", "False positive", "Duplicate", "Out of scope", "Cancel"]) {
+    await last.getByRole("button", { name: "Accept risk", exact: true }).click();
+    for (const name of ["Details", "Fix", "Accept risk", "Save accepted risk", "Cancel"]) {
       const control = last.getByRole("button", { name, exact: true });
       await control.scrollIntoViewIfNeeded();
       const bounds = await control.boundingBox();
@@ -215,9 +225,11 @@ test("usability: finding lifecycle actions remain keyboard reachable in narrow a
     popup.on("pageerror", error => faults.push(error.message));
     for (let index = 0; index < 3; index++) {
       const row = popup.locator(`.ps-finding-card[data-finding-id="f_keyboard_${index}"]`);
-      await row.getByRole("button", { name: "Not an issue", exact: true }).focus();
+      await row.getByRole("button", { name: "Accept risk", exact: true }).focus();
       await popup.keyboard.press("Enter");
-      await row.getByRole("button", { name: "Duplicate", exact: true }).focus();
+      await row.getByLabel("Reason", { exact: true }).fill("Synthetic only");
+      await row.getByLabel("Risk owner").fill("Test owner");
+      await row.getByRole("button", { name: "Save accepted risk", exact: true }).focus();
       await popup.keyboard.press("Enter");
       await row.waitFor({ state: "detached" });
       const focus = index < 2
@@ -230,7 +242,7 @@ test("usability: finding lifecycle actions remain keyboard reachable in narrow a
     assert.deepEqual(faults, []);
     await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).doc, autosaveKey);
-    assert.ok(saved.findings.every(finding => finding.decision.dismissal === "duplicate"));
+    assert.ok(saved.findings.every(finding => finding.decision.owner === "Test owner"));
     assert.equal(saved.nodes.length, input.doc.nodes.length, "Finding actions never delete diagram targets");
     await popup.close();
     await page.getByRole("button", { name: /^Undo/ }).click();
@@ -2027,6 +2039,12 @@ test("usability: service disclosure reflects credential-free local configuration
 test("regression: Analyze retains unavailable evidence through UI, native files, history, recovery and reports", async () => {
   await harness.run("regression: unavailable analyzer evidence", async ({ page }) => {
     const input = unavailableIssueFixture();
+    const reviewed = input.doc.issues.find(issue => issue.id === "i_clear");
+    reviewed.decision = { outcome: "fix", workItemId: "wi_trace", decidedAt: 3456 };
+    input.doc.workItems.push({ id: "wi_trace", title: "Verify data flow", description: "Confirm the documented payload.",
+      link: "", decision: "pending" });
+    input.doc.issues.push({ ...reviewed, id: "i_unreviewed", kind: "Edge_multiple_auth_methods",
+      targetId: "e_parallel", decision: undefined, replies: [] });
     const upload = async (model, name) => {
       await page.locator("#ps-file-open-input").setInputFiles({
         name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(model)),
@@ -2068,13 +2086,21 @@ test("regression: Analyze retains unavailable evidence through UI, native files,
       assert.deepEqual(saved.doc.issues.find(issue => issue.id === id),
         { ...input.doc.issues.find(issue => issue.id === id), notEvaluatedReason: reason });
     }
-    assert.equal(saved.doc.issues.some(issue => issue.id === "i_clear"), false);
+    assert.deepEqual(saved.doc.issues.find(issue => issue.id === reviewed.id), { ...reviewed, ruleCleared: true });
+    assert.deepEqual(saved.doc.workItems, input.doc.workItems);
+    assert.equal(saved.doc.issues.some(issue => issue.id === "i_unreviewed"), false);
+    const cleared = panel.locator('[data-finding-section="not-reported"] [data-finding-id="i_clear"]');
+    await cleared.getByRole("button", { name: "Open work item", exact: true }).waitFor();
+    await panel.getByRole("button", { name: /^Needs triage/ }).click();
+    assert.equal(await panel.locator('.ps-finding-card[data-finding-id="i_clear"]').count(), 0);
     assert.deepEqual(saved.doc.issues.find(issue => issue.id === "i_manual"),
       JSON.parse(JSON.stringify(input.doc.issues.find(issue => issue.id === "i_manual"))));
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await openTriaged();
     assert.equal(await panel.locator(".ps-issue-evaluation").count(), 0);
-    assert.equal((await exportModel(page)).doc.issues.some(issue => issue.id === "i_clear"), true);
+    const undone = await exportModel(page);
+    assert.deepEqual(undone.doc.issues.find(issue => issue.id === reviewed.id), reviewed);
+    assert.ok(undone.doc.issues.some(issue => issue.id === "i_unreviewed"));
     await page.getByRole("button", { name: "Redo", exact: true }).click();
     await openTriaged();
     assert.deepEqual((await exportModel(page)).doc.issues, saved.doc.issues);

@@ -646,20 +646,24 @@ export class IssueManager {
         : unavailablePolicies.has(key) ? "policy-unavailable" : undefined;
       if (notEvaluatedReason) {
         handledKeys.add(key);
-        next.push({ ...issue, notEvaluatedReason });
+        const { ruleCleared, ...unchecked } = issue;
+        next.push({ ...unchecked, notEvaluatedReason });
         continue;
       }
       const exp = expectedByKey.get(key);
       if (!exp) {
-        // Rule no longer triggers — drop the issue.
+        if (issue.decision || issue.replies.length || issue.reviewerFields) {
+          const { notEvaluatedReason, ...reviewed } = issue;
+          next.push({ ...reviewed, ruleCleared: true });
+        }
         continue;
       }
       handledKeys.add(key);
-      const { notEvaluatedReason: previousLimitation, resolutionLink: previousGuidance, ...evaluatedIssue } = issue;
+      const { ruleCleared, notEvaluatedReason: previousLimitation, resolutionLink: previousGuidance, ...evaluatedIssue } = issue;
       // Fewer scenarios is progress, not new evidence. An empty list means every scenario.
       const widened = exp.scenarioIds.length === 0 ? issue.scenarioIds.length > 0
         : issue.scenarioIds.length > 0 && exp.scenarioIds.some(id => !issue.scenarioIds.includes(id));
-      const changed = exp.description !== issue.description || widened;
+      const changed = !!ruleCleared || exp.description !== issue.description || widened;
       // Refresh title/description/scenarioIds/resolutionLink; preserve
       // everything else (status, replies, createdAt, id) so user state isn't
       // lost. resolutionLink is rule-driven, so we always overwrite it

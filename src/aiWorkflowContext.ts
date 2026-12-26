@@ -40,7 +40,7 @@ export function buildHandoffSecurityState(
 ) {
   return {
     issues: (doc.issues ?? [])
-      .filter(issue => issue.status === "Active" && (issue.scenarioIds.length === 0 || issue.scenarioIds.includes(scenarioId)))
+      .filter(issue => !issue.ruleCleared && issue.status === "Active" && (issue.scenarioIds.length === 0 || issue.scenarioIds.includes(scenarioId)))
       .slice(0, 100)
       .map(issue => ({ title: issue.title, description: issue.description.slice(0, 1_000),
         targetKind: issue.targetKind, targetId: issue.targetId, ...(issue.kind ? { rule: issue.kind } : {}),

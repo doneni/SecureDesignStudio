@@ -326,8 +326,8 @@ export function WorkItemsModal({
           return <section className={`ps-work-card${revealed.id === item.id ? " ps-review-record-revealed" : ""}`}
             data-review-kind="work" data-review-id={item.id} key={item.id} aria-label={`Work item ${index + 1}`}>
             {embedded && source && <p className="ps-work-source">From finding:{" "}
-              <button type="button" onClick={event => visitFinding(source[0].identity, event.currentTarget)}>{source[0].title}</button>
-              {source.length > 1 && ` on ${source.length} elements`}</p>}
+              {source.map(f => <button key={f.key} type="button" onClick={event => visitFinding(f.identity, event.currentTarget, true)}>
+                {f.title}{source.length > 1 && ` — ${f.targetLabel} (${f.identity.id})`}</button>)}</p>}
             <div className="ps-work-field">
               <label htmlFor={`${panelId}-name-${index}`}>Name</label>
               <input id={`${panelId}-name-${index}`} type="text" value={item.title ?? ""} maxLength={255} disabled={locked}

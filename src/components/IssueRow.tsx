@@ -7,7 +7,8 @@ import { nodeDfdSummary, flowDfdSummary } from "../dfdSemantics";
 import { isAuthoredThreatNote } from "../threatNotes";
 
 export const reviewStateLabel = (review: ReviewState): string =>
-  !review.decided ? "Needs triage" : review.outcome === "earlier" || !review.outcome ? "Resolved" : OUTCOME_LABELS[review.outcome];
+  !review.decided ? "Needs triage" : review.outcome === "not-reported" ? "No longer reported" :
+    review.outcome === "earlier" || !review.outcome ? "Resolved" : OUTCOME_LABELS[review.outcome];
 
 // A recorded finding shown beside its selected node or flow. Decisions are made in Findings.
 export function IssueRow({ issue, review, onReview }: {
@@ -78,7 +79,7 @@ export function IssueRow({ issue, review, onReview }: {
 }
 
 // Text and discussion editing, shared by Findings and the selected element's Properties.
-export function IssueEditor({ issue }: { issue: PsIssue }) {
+export function IssueEditor({ issue, localDiscussion = false }: { issue: PsIssue; localDiscussion?: boolean }) {
   const { updateIssue, addIssueReply, updateIssueReply, deleteIssueReply } = useStore();
   const [editing, setEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(issue.title);
@@ -88,6 +89,7 @@ export function IssueEditor({ issue }: { issue: PsIssue }) {
   useEffect(() => setTitleDraft(issue.title), [issue.title]);
   useEffect(() => setDescDraft(issue.description), [issue.description]);
   const [replyDraft, setReplyDraft] = useState("");
+  const [replyStatus, setReplyStatus] = useState("");
   const [editError, setEditError] = useState("");
   // Analyzer text stays immutable so Analyze can keep it in sync.
   const canEdit = !issue.kind;
@@ -95,8 +97,12 @@ export function IssueEditor({ issue }: { issue: PsIssue }) {
   const submitReply = () => {
     const txt = replyDraft.trim();
     if (!txt) return;
-    addIssueReply(issue.id, txt);
+    if (!addIssueReply(issue.id, txt, issue)) {
+      setReplyStatus("This issue changed or its ID is ambiguous. Your draft was not posted. Review the current issue before retrying.");
+      return;
+    }
     setReplyDraft("");
+    setReplyStatus("Comment added to this issue.");
   };
 
   const saveEdits = () => {
@@ -189,10 +195,12 @@ export function IssueEditor({ issue }: { issue: PsIssue }) {
         </ol>
       )}
 
+      {localDiscussion && <p><strong>Local reviewer comment.</strong> Saved in this issue's .tma thread. Not sent to AI.</p>}
       <div className="ps-comment-reply-row">
         <input
           type="text"
           placeholder="Reply…"
+          aria-label={localDiscussion ? "Local reviewer comment" : undefined}
           value={replyDraft}
           onChange={(e) => setReplyDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -203,9 +211,10 @@ export function IssueEditor({ issue }: { issue: PsIssue }) {
           }}
         />
         <button onClick={submitReply} disabled={!replyDraft.trim()}>
-          Reply
+          {localDiscussion ? "Post local comment" : "Reply"}
         </button>
       </div>
+      {replyStatus && <p role="status">{replyStatus}</p>}
     </div>
   );
 }
