@@ -1,5 +1,6 @@
 import "./collaboration-loader.mjs";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import * as Y from "yjs";
 import { documentFixture } from "./catalog-fixtures.mjs";
@@ -227,6 +228,85 @@ test("DFD: fixed analysis and manual/resolved findings are unchanged by scope", 
   after.scenarios[0].nodeScopeReasons = { [after.nodes[1].id]: "Owned elsewhere" };
   assert.deepEqual(new IssueManager().analyze(after).issues, new IssueManager().analyze(before).issues);
   assert.deepEqual(after.issues, before.issues);
+});
+
+test("DFD: comparison detects reordered calls in every bundled sample", () => {
+  const samples = new URL("../../samples/", import.meta.url);
+  for (const file of readdirSync(samples).filter(name => name.endsWith(".tma"))) {
+    const before = JSON.parse(readFileSync(new URL(file, samples), "utf8")).doc;
+    const after = structuredClone(before);
+    const scenario = after.scenarios.find(item => item.edgeIds.length >= 2);
+    assert.ok(scenario, `${file} has calls to reorder`);
+    const [first, second] = scenario.edgeIds;
+    [scenario.edgeIds[0], scenario.edgeIds[1]] = [second, first];
+    scenario.edgeNumbers = Object.fromEntries(scenario.edgeIds.map((id, index) => [id, index + 1]));
+    const changes = diffDocuments(before, after);
+    const order = changes.filter(item => /Changed call order/.test(item.description));
+    assert.equal(order.length, 1, file);
+    assert.equal(order[0].category, "scenario");
+    assert.deepEqual(order[0].target, { kind: "scenario", id: scenario.id });
+    for (const id of [first, second]) {
+      const number = changes.find(item => /Changed call number/.test(item.description) && item.target.id === id);
+      assert.ok(number, `${file}: moved call has a number change`);
+      assert.deepEqual(number.target, { kind: "edge", id, scenarioId: scenario.id });
+      assert.equal(number.edgeNumber, scenario.edgeNumbers[id]);
+    }
+    assert.deepEqual(diffDocuments(after, normalizeDoc(JSON.parse(JSON.stringify(after)))), [], file);
+  }
+});
+
+test("DFD: comparison keeps call order independent of numbering and scenario scope", () => {
+  const before = fixture();
+  const first = before.edges[0].id, second = "e_second";
+  before.edges.push({ ...structuredClone(before.edges[0]), id: second });
+  for (const scenario of before.scenarios) {
+    scenario.edgeIds = [first, second];
+    scenario.edgeNumbers = { [first]: 7, [second]: 20 };
+  }
+  const after = structuredClone(before), scenario = after.scenarios[0];
+  scenario.edgeIds.reverse();
+  let changes = diffDocuments(before, after);
+  assert.equal(changes.length, 1, "Reordering with unchanged labels is still a change");
+  assert.equal(changes[0].scenarioId, scenario.id);
+  assert.match(changes[0].description, /Changed call order/);
+
+  scenario.edgeIds.reverse();
+  scenario.edgeNumbers[first] = 42;
+  changes = diffDocuments(before, after);
+  assert.equal(changes.length, 1, "Numbering alone does not change the timeline");
+  assert.match(changes[0].description, /from 7 to 42/);
+  assert.deepEqual(changes[0].target, { kind: "edge", id: first, scenarioId: scenario.id });
+  assert.equal(changes[0].edgeNumber, 42);
+  delete scenario.edgeNumbers[first];
+  assert.match(diffDocuments(before, after)[0].description, /from 7 to \(none\)/);
+  assert.match(diffDocuments(after, before)[0].description, /from \(none\) to 7/);
+
+  scenario.edgeNumbers = { [second]: 20, [first]: 7 };
+  assert.deepEqual(diffDocuments(before, after), [], "Number-map key order is not a change");
+  assert.deepEqual(diffDocuments(before, structuredClone(before)), []);
+});
+
+test("DFD: comparison does not mistake call membership or parent changes for reordering", () => {
+  const before = fixture(), first = before.edges[0].id;
+  for (const id of ["e_second", "e_third"]) before.edges.push({ ...structuredClone(before.edges[0]), id });
+  const scenario = before.scenarios[0];
+  scenario.edgeIds = [first, "e_second"];
+  scenario.edgeNumbers = { [first]: 1, e_second: 2 };
+  const after = structuredClone(before), current = after.scenarios[0];
+  current.edgeIds.splice(1, 0, "e_third");
+  current.edgeNumbers.e_third = 10;
+  let changes = diffDocuments(before, after);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].category, "membership");
+  changes = diffDocuments(after, before);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].category, "membership");
+  current.edgeIds = ["e_second", "e_third", first];
+  assert.equal(diffDocuments(before, after).filter(item => /Changed call order/.test(item.description)).length, 1,
+    "Membership changes must not hide a real reorder of retained calls");
+  current.id = "s_created";
+  assert.equal(diffDocuments(before, after).filter(item => /Changed call (order|number)/.test(item.description)).length, 0,
+    "New and removed scenarios retain their parent rollups");
 });
 
 test("DFD: native/autosave/history/HTML/report/diff preserve exact stored evidence", t => {

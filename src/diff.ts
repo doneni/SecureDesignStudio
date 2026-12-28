@@ -1000,6 +1000,34 @@ export function diffDocuments(
     // Membership: edges
     const pEdges = new Set(prevS.edgeIds);
     const cEdges = new Set(currS.edgeIds);
+    // Compare the retained timeline so insertion/removal alone is not a reorder.
+    const previousOrder = prevS.edgeIds.filter(eid => cEdges.has(eid));
+    const currentOrder = currS.edgeIds.filter(eid => pEdges.has(eid));
+    if (previousOrder.some((eid, index) => eid !== currentOrder[index])) {
+      changes.push({
+        id: nextId(),
+        category: "scenario",
+        scenarioId: sid,
+        scenarioName: sName,
+        description: `[${sName}] Changed call order`,
+        target: { kind: "scenario", id: sid },
+      });
+    }
+    for (const eid of currentOrder) {
+      if (newEdgeIds.has(eid) || !currEdges.has(eid)) continue;
+      const before = prevS.edgeNumbers?.[eid];
+      const after = currS.edgeNumbers?.[eid];
+      if (before === after) continue;
+      changes.push({
+        id: nextId(),
+        category: "edge",
+        scenarioId: sid,
+        scenarioName: sName,
+        edgeNumber: after,
+        description: `[${sName}] Changed call number on "${edgeLabel(currEdges.get(eid), eid)}" from ${before ?? "(none)"} to ${after ?? "(none)"}`,
+        target: { kind: "edge", id: eid, scenarioId: sid },
+      });
+    }
     for (const eid of cEdges) {
       if (newEdgeIds.has(eid)) continue;
       if (pEdges.has(eid)) continue;
