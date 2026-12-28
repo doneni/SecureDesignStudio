@@ -188,13 +188,13 @@ export function registerFindingsContracts({ getHarness }) {
       await page.getByRole("button", { name: "Back to Findings", exact: true }).click();
       const beforeDecision = await savedReviewState(page);
       await issue.getByRole("button", { name: "Accept risk", exact: true }).click();
-      await issue.getByLabel("Reason", { exact: true }).fill("Limited to a synthetic test.");
-      await issue.getByLabel("Risk owner").fill("Test owner");
+      await issue.getByLabel("Reason", { exact: true }).fill("");
+      await issue.getByLabel("Risk owner").fill("");
       await issue.getByRole("button", { name: "Save accepted risk" }).click();
       await issue.waitFor({ state: "detached" });
       const decided = await savedReviewState(page);
       const { decision } = decided.doc.issues.find(item => item.id === "i_trace");
-      assert.deepEqual([decision.outcome, decision.owner], ["accept-risk", "Test owner"]);
+      assert.deepEqual([decision.outcome, decision.reason, decision.owner], ["accept-risk", "", ""]);
       assert.deepEqual(decided.doc, { ...beforeDecision.doc, issues: beforeDecision.doc.issues.map(item =>
         item.id === "i_trace" ? { ...item, status: "Resolved", decision } : item) }, "A same-title finding is never changed too");
       assert.deepEqual(decided.view, beforeDecision.view, "A decision never acts like a card-focus click");

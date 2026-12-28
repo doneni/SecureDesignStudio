@@ -193,9 +193,6 @@ export function decideFindings(
 ): PsDocument {
   if (input.outcome === "fix") return recordFindingFix(applyFindingRatingEdit(doc, refs, input.memberRating), refs, stamp, input);
   if (input.outcome !== "accept-risk") throw new Error("Choose Fix or Accept risk for a new decision.");
-  if (!input.reason.trim() || !input.owner.trim()) {
-    throw new Error("Accepting a risk needs a reason and an owner.");
-  }
   const decision: ReviewDecision = {
     outcome: input.outcome, decidedAt: stamp.now,
     reason: input.reason.trim(), owner: input.owner.trim(),

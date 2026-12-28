@@ -46,6 +46,7 @@ export function DecisionForm({ count, owner: initialOwner, onSubmit, onCancel }:
     onCancel();
   }}>
       <legend>Accept risk{scope}</legend>
+      <p>Reason and risk owner are optional.</p>
       <label htmlFor={`${id}-reason`}>Reason
         <textarea id={`${id}-reason`} rows={2} value={reason} onChange={event => setReason(event.target.value)} />
       </label>
@@ -54,7 +55,7 @@ export function DecisionForm({ count, owner: initialOwner, onSubmit, onCancel }:
       </label>
     <div className="ps-finding-decision-actions">
       <button type="button" className="ps-finding-primary"
-        disabled={!reason.trim() || !owner.trim()} onClick={() => onSubmit({ outcome: "accept-risk", reason, owner })}>Save accepted risk</button>
+        onClick={() => onSubmit({ outcome: "accept-risk", reason, owner })}>Save accepted risk</button>
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
   </fieldset>;
