@@ -1809,6 +1809,30 @@
     }
   },
   {
+    "id": "azure.compute.static-web-app",
+    "label": "Static Web App",
+    "category": "Azure / Compute",
+    "catalogSource": "Microsoft Azure",
+    "icon": "azure/01007-icon-service-Static-Apps.svg",
+    "endpointRegex": "^$",
+    "templateHints": [],
+    "resourceProviders": [
+      "Microsoft.Web/staticSites"
+    ],
+    "documentationUrl": "https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations",
+    "description": "Static Web App catalog entry from Microsoft Azure. Resource provider: Microsoft.Web/staticSites. Authentication and data-handling policies are not yet curated. See [Microsoft documentation](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations).",
+    "aiDesignGuidance": {
+      "content": "Context\nStatic Web Apps is the Microsoft.Web/staticSites resource, not a universal API host or a particular application-authentication configuration.\n\nDependencies\nReviewed permission guidance separates ARM create/update authority from website application roles. Monitoring is also separate: resource-log export is configured, and API Application Insights monitoring is opt-in and requires an API rather than being present for every static site.\n\nRisks\nReview the identities that can deploy or change the site and the users allowed into protected application routes. A website role does not grant resource-management authority, and a successful deployment does not prove a logging path exists.\n\nUncertainty\nThe application, API, role assignments and monitoring settings are unknown. Do not infer a separate API resource or telemetry store for every site, and do not treat resource access as evidence that application content and routes are correctly authorized.",
+      "sources": [
+        "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/web-and-mobile",
+        "https://learn.microsoft.com/en-us/azure/role-based-access-control/overview",
+        "https://learn.microsoft.com/en-us/azure/static-web-apps/monitor"
+      ],
+      "revision": 1,
+      "updatedOn": "2026-10-08"
+    }
+  },
+  {
     "id": "azure.compute.vm",
     "label": "Virtual machine",
     "category": "Azure / Compute",
