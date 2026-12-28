@@ -12,9 +12,9 @@ const withheld = ["azure.compute.vm-infra", "azure.network.network-security", "a
 test("Microsoft cloud catalog: approved AI-guidance set is complete and owner-withheld IDs stay blank", () => {
   const entries = [...byId].filter(([id, definition]) => definition.aiDesignGuidance && !id.startsWith("generic."));
   const ids = entries.map(([id]) => id).sort();
-  assert.equal(ids.length, 166);
+  assert.equal(ids.length, 165);
   assert.equal(createHash("sha256").update(ids.join("\n")).digest("hex"),
-    "46b71f81d800c5e6547a5a54361a311e58d63be10af9caa4fa518c259318670a");
+    "52cfe3548a0884502ec195241c39efd39c3bff552c59b7922de9f5df20f30dba");
   for (const id of withheld) assert.equal(byId.get(id)?.aiDesignGuidance, undefined, `${id} remains withheld`);
   for (const [id, definition] of entries) {
     const guidance = definition.aiDesignGuidance;

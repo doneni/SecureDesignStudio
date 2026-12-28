@@ -12,6 +12,8 @@ const { createYShape, REMOTE_ORIGIN } = await import("../../src/collab/yDoc.ts")
 const { reconcileLocalToY, buildDocFromY } = await import("../../src/collab/reconcile.ts");
 const { exportVsdx } = await import("../../src/vsdxExport.ts");
 const { buildReviewReportHtml } = await import("../../src/reportExport.ts");
+const { CORE_LIBRARIES } = await import("../../src/libraries/registry.ts");
+const { libraryNodeTypes } = await import("../../src/libraries/document.ts");
 
 function assertReferences(actual, expected = unavailableCatalogFixture().doc) {
   assert.deepEqual(catalogReferenceSnapshot(actual), catalogReferenceSnapshot(expected));
@@ -25,6 +27,35 @@ test("catalog references: native normalization retains unavailable IDs and polic
   const reopened = normalizeDoc(JSON.parse(JSON.stringify(normalized)));
   assert.deepEqual(reopened, normalized);
   assert.deepEqual(input, before, "Normalization does not modify caller input");
+});
+
+test("catalog references: retired hosting type is absent from new choices but saved models retain its definition", t => {
+  const id = "azure.compute.static-web-app";
+  assert.equal(CORE_LIBRARIES.nodes.some(type => type.id === id), false);
+  const input = unavailableCatalogFixture().doc;
+  const definition = {
+    serviceTreeId: "", endpointRegex: "^$", allowedAuthMethods: [], allowedDataTypes: [],
+    policyStatus: "Unspecified", description: "Saved hosting definition",
+  };
+  input.nodes[0].type = id;
+  const nodeId = input.nodes[0].id;
+  input.nodeTypes.push({ id, label: "Saved hosting type", definition });
+  const normalized = normalizeDoc(input);
+  const saved = normalized.nodeTypes.find(type => type.id === id);
+  assert.ok(saved);
+  assert.equal(saved.definition.description, definition.description);
+  const reopened = normalizeDoc(JSON.parse(JSON.stringify(normalized)));
+  assert.equal(reopened.nodes[0].type, id);
+  assert.deepEqual(reopened.nodeTypes.find(type => type.id === id), saved);
+  assert.deepEqual(libraryNodeTypes(reopened, CORE_LIBRARIES).find(type => type.id === id), saved);
+  const source = createYShape();
+  const peer = createYShape();
+  t.after(() => [source, peer].forEach(shape => shape.ydoc.destroy()));
+  reconcileLocalToY(source, reopened);
+  Y.applyUpdate(peer.ydoc, Y.encodeStateAsUpdate(source.ydoc), REMOTE_ORIGIN);
+  const received = buildDocFromY(peer);
+  assert.equal(received.nodes.find(node => node.id === nodeId).type, id);
+  assert.deepEqual(received.nodeTypes.find(type => type.id === id), saved);
 });
 
 test("catalog references: malformed values retain conservative legacy fallbacks", () => {

@@ -1418,7 +1418,7 @@ export function Toolbar() {
   // key on first invocation; subsequent invocations (while still in the
   // same room) just re-copy the same URL so the user can paste it again.
   //
-  // For the SWA build we anchor the share URL at the current location.
+  // For the hosted build we anchor the share URL at the current location.
   // For the standalone-HTML build the current location is a `file://`
   // path, which the recipient can't load — so we anchor at the publicly
   // hosted version of the app (baked in at build time as

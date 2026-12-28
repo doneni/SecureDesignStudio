@@ -77,7 +77,7 @@ profile preference or URL cannot change it.
 | Local AI with Claude or Codex | `npm run dev:ai:local` after provider setup, or the AI launcher with that provider | Vite plus a local `/api/design-assistant` bridge ([`scripts/local-ai-vite.mjs`](../scripts/local-ai-vite.mjs)); CLIs run through [`localProviders.ts`](../api/design-assistant/localProviders.ts) | Design Assistant only |
 | Local AI with Azure | `npm run dev:ai` or the AI launcher with Azure selected | Vite proxies `/api/design-assistant` to local Azure Functions on port 7071; Functions calls the selected Azure deployment | Design Assistant only |
 | Local ADO | `npm run dev:ado` with an explicitly configured SPA registration | Vite plus a localhost ADO relay ([`scripts/local-ado-vite.mjs`](../scripts/local-ado-vite.mjs)) | ADO submission only |
-| Hosted | `npm run build` (`dist/`) deployed as an Azure Static Web App with [`api/`](../api) Functions | `collab-token`, `design-assistant`, `ado-work-items` Functions | Whatever the selected service configuration enables |
+| Hosted | `npm run build` (`dist/`) served by an explicitly configured host with optional [`api/`](../api) Functions | `collab-token`, `design-assistant`, `ado-work-items` Functions | Whatever the selected service configuration enables |
 | Standalone | `npm run build` (`dist-single/index.html`) | None; one self-contained HTML file, which can also embed a model | Explicitly configured collaboration and Assistant endpoints may use the network; collaboration also requires a hosted share destination |
 
 The [advanced configuration runtime table](advanced-configuration.md#runtime-modes)
@@ -96,7 +96,7 @@ flowchart TB
     cli[claude or codex CLI]
   end
   subgraph Azure [Azure, hosted mode only]
-    swa[Static Web App]
+    host[Application host]
     fcollab[collab-token Function]
     fda[design-assistant Function]
     fado[ado-work-items Function]
@@ -106,7 +106,7 @@ flowchart TB
   vite --> spa
   spa -. AI mode .-> bridge --> cli
   spa -. ADO mode .-> relay
-  swa --> spa
+  host --> spa
   spa -. token .-> fcollab --> wps
   spa <-. ciphertext .-> wps
   spa -. signed-in users only .-> fda --> aoai
@@ -408,15 +408,16 @@ See [Custom Libraries](custom-libraries.md) for the package contract.
   definition, labels and semantics come from it first. Choosing a new value
   explicitly is undoable; viewing or saving never resolves it implicitly.
 - **Hosted request checks.** The hosted Design Assistant route admits only
-  signed-in Static Web App users and calls Azure OpenAI through
+  users authenticated by the hosting layer and calls Azure OpenAI through
   `DefaultAzureCredential`, so no model key reaches the browser. The ADO relay
   requires a same-origin HTTPS request carrying the user's own ADO bearer
   token. The collaboration token route is anonymous and issues 60-minute
-  tokens scoped to one room ([`staticwebapp.config.json`](../staticwebapp.config.json)).
+  tokens scoped to one room. Existing hosting route configuration enforces
+  these access rules.
 - **Content security policy on production HTML surfaces.** The hosted app sends a
   content security policy that allows scripts only from its own origin and
   forbids framing, plus `X-Content-Type-Options: nosniff` and
-  `Referrer-Policy: no-referrer` ([`staticwebapp.config.json`](../staticwebapp.config.json)).
+  `Referrer-Policy: no-referrer` through the existing hosting configuration.
   Standalone files carry a policy in a meta tag that pins each inline script
   by SHA-256 hash ([`single-file-build.mjs`](../scripts/single-file-build.mjs)),
   and the build fails if it cannot place that tag before the first script.
