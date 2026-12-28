@@ -513,6 +513,9 @@ Choose **File > Compare to previous** (also under Review) to load a `.tma` or
 compatible JSON baseline without replacing your working model.
 Open **Review > Changes** to inspect differences. **No changes** means the
 comparison found no differences; it does not mean a security review passed.
+The comparison reports scenario call-order changes and individual call-number
+changes, including custom numbering. Adding or removing a call alone is not
+reported as reordering the remaining calls.
 
 Analyze does not inspect deployed resources or scan for live vulnerabilities.
 Check flow direction and order, boundaries, classifications, real configuration,
