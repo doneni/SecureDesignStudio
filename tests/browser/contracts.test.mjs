@@ -129,8 +129,20 @@ test("regression: triage decisions keep native files, history and recovery in st
     await page.keyboard.press("Enter");
     await until(() => reason.evaluate(control => control === document.activeElement), "the form takes keyboard focus");
     assert.equal(await owner.inputValue(), "", "The first decision starts with no owner");
+    assert.equal(await save.isEnabled(), true, "Risk acceptance allows both fields blank");
+    await save.click();
+    await first.waitFor({ state: "detached" });
+    const blankDecision = (await saved()).doc.findings.find(item => item.id === "f_lifecycle_0");
+    assert.deepEqual([blankDecision.status, blankDecision.decision.outcome, blankDecision.decision.reason, blankDecision.decision.owner],
+      ["Resolved", "accept-risk", "", ""]);
+    await undo.click();
+    assert.deepEqual((await saved()).doc, before, "Undo restores a finding accepted without details");
+    await accept.click();
     await reason.fill("Lab only");
-    assert.equal(await save.isDisabled(), true, "A reason alone cannot accept the risk");
+    assert.equal(await save.isEnabled(), true, "A risk owner is optional");
+    await first.locator(".ps-finding-decision textarea").fill("");
+    await owner.fill("Test owner");
+    assert.equal(await save.isEnabled(), true, "A reason is optional");
     await page.keyboard.press("Escape");
     await until(() => accept.evaluate(control => control === document.activeElement), "Cancel returns to its own action");
     assert.deepEqual((await saved()).doc, before);
@@ -152,8 +164,8 @@ test("regression: triage decisions keep native files, history and recovery in st
     await accept.focus();
     await page.keyboard.press("Enter");
     assert.equal(await owner.inputValue(), "Test owner", "The last explicitly saved owner is offered again");
-    assert.equal(await reason.inputValue(), "", "The new decision still needs its own reason");
-    assert.equal(await save.isDisabled(), true);
+    assert.equal(await reason.inputValue(), "", "The new decision starts with a blank optional reason");
+    assert.equal(await save.isEnabled(), true);
     await reason.fill("Lab only");
     assert.equal(await save.isEnabled(), true);
     await owner.fill("Dana");

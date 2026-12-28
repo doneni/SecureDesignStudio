@@ -745,7 +745,7 @@ service-model deviations have their own headings. **Triaged** lists your decisio
 | Decision | Use it when | What SDS records |
 |---|---|---|
 | **Fix** | An engineer needs to verify or change something | A linked local Bug or Task, or an explicitly approved diagram change |
-| **Accept risk** | The concern is real and you will live with it | Your reason and the risk owner |
+| **Accept risk** | The concern is real and you will live with it | Your decision, with an optional reason and risk owner |
 
 Suppose AI raises a concern such as **"Case store access needs review"**.
 You agree that the owner should confirm who can read or change case text.

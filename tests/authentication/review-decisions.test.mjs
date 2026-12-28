@@ -254,12 +254,28 @@ test("one grouped decision creates one accepted work item that lists every eleme
   assert.throws(() => keepDecision(doc, refs(gaps), 1), /no earlier decision/);
 });
 
+test("accepted risk allows either or both details blank and preserves decisions through normalization", () => {
+  const doc = rerun(normalizeDoc(ruleDoc()), IDS.scenario, 1, [response("one", "Concern")]);
+  const targets = [...ai("one"), { kind: "issue", id: doc.issues[0].id }];
+  for (const [reason, owner] of [["", ""], [" ", " Dana "], [" Lab only ", " "], [" Lab only ", " Dana "]]) {
+    const next = decideFindings(doc, targets, { outcome: "accept-risk", reason, owner }, stamp);
+    for (const record of [next.findings[0], next.issues[0]]) {
+      assert.equal(record.status, "Resolved");
+      assert.equal(record.decision.outcome, "accept-risk");
+      assert.equal(record.decision.reason, reason.trim());
+      assert.equal(record.decision.owner, owner.trim());
+      assert.equal(reviewState(record, new Set()).decided, true);
+    }
+    assert.deepEqual(normalizeDoc(JSON.parse(JSON.stringify(next))), next);
+    assert.equal(doc.findings[0].decision, undefined, "The original document is unchanged");
+  }
+});
+
 test("invalid decisions reject before changing the model; manual reopen keeps the record", () => {
   const doc = rerun(base(), "s_primary", 1, [response("one", "Concern"), response("two", "Second")]);
   const before = structuredClone(doc);
   assert.throws(() => decideFindings(doc, ai("missing"), risk, stamp), /no longer available/);
   assert.throws(() => decideFindings(doc, ai("one"), dismiss, stamp), /Choose Fix or Accept risk/);
-  assert.throws(() => decideFindings(doc, ai("one"), { outcome: "accept-risk", reason: " ", owner: "Dana" }, stamp), /reason and an owner/);
   assert.throws(() => decideFindings(doc, [...ai("one"), ...ai("two")],
     { outcome: "fix", workItemType: "Bug", severity: "high" }, stamp), /separate work item/);
   assert.deepEqual(doc, before);
@@ -300,7 +316,7 @@ test("reviewer wording survives native files, peers and exact AI reruns without 
 
 test("decisions and severity survive native files and synthetic peers; malformed values reject", t => {
   let doc = rerun(ruleDoc(), IDS.scenario, 1, [response("one", "Concern", { references: [{ kind: "node", id: IDS.target, label: "" }] })]);
-  doc = decideFindings(doc, ai("one"), { outcome: "accept-risk", reason: "Lab", owner: "Dana" }, stamp);
+  doc = decideFindings(doc, ai("one"), { outcome: "accept-risk", reason: "", owner: "" }, stamp);
   doc = decideFindings(doc, refs(ofKind(doc, "Edge_must_have_data")), { outcome: "fix", workItemType: "Bug", severity: "low" }, stamp);
   doc = normalizeDoc(doc);
   assert.deepEqual(normalizeDoc(JSON.parse(JSON.stringify(doc))), doc);
