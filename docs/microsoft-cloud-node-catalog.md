@@ -6,13 +6,13 @@ Inventory baseline: 2026-08-16; scoped product-boundary/guidance update: 2026-10
 
 *Updated: 2026-10-13 - Added the vendor-neutral Generic process, networking and storage catalog.*
 
-SecureDesignStudio provides **197 neutral core node types** (168 Microsoft
+SecureDesignStudio provides **198 neutral core node types** (169 Microsoft
 product types plus 29 vendor-neutral Generic types), without requiring
 an optional library. Selected Custom Libraries can contribute additional node
 definitions or explicitly overlay a core definition. The Azure portion starts
 from the 214-resource Microsoft Cloud
 Adoption Framework inventory and collapses SKU/child-resource variants into
-92 architecturally meaningful data-flow node families.
+93 architecturally meaningful data-flow node families.
 Use the [user guide](user-guide.md#4-advanced-features) for the modeling
 workflow; this reference retains the catalog inventory and source methodology.
 
@@ -28,7 +28,7 @@ families; the linked Microsoft sources remain authoritative.
 
 ## Reviewed AI design guidance
 
-165 of the 168 Microsoft core node types carry concise `aiDesignGuidance`:
+166 of the 169 Microsoft core node types carry concise `aiDesignGuidance`:
 Context, Dependencies, Risks and Uncertainty, with source URLs, authored
 revision and edit date. Guidance remains withheld for Virtual machine
 infrastructure, Network security and Route resources. Custom Libraries can
@@ -149,13 +149,13 @@ Official SVGs are copied unmodified from Microsoft architecture icon packs. See 
 | Dynamics 365 | 16 |
 | Generic (vendor-neutral) | 29 |
 | Microsoft 365 | 40 |
-| Microsoft Azure | 92 |
+| Microsoft Azure | 93 |
 | Microsoft Fabric | 9 |
 | Power Platform | 11 |
-| **Neutral core total** | **197** |
+| **Neutral core total** | **198** |
 | Optional Custom entries | 13 |
 | Same-ID optional/core overlap | -3 |
-| **Combined with Custom** | **207** |
+| **Combined with Custom** | **208** |
 
 Catalog-source grouping preserves the original source attribution; category
 labels independently identify Agent 365 governance and shared gateway roles.
@@ -289,6 +289,7 @@ is unknown, self-hosted or from another vendor.
 | Azure / Compute | [Batch account](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.compute.batch-account` | Not cataloged | `Microsoft.Batch/batchAccounts` |
 | Azure / Compute | [Communication Services](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.communication.services` | Not cataloged | `Microsoft.Communication/communicationServices` |
 | Azure / Compute | [Notification Hubs](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.compute.notification-hubs` | Not cataloged | `Microsoft.NotificationHubs/namespaces`<br>`Microsoft.NotificationHubs/namespaces/notificationHubs` |
+| Azure / Compute | [Static Web App](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.compute.static-web-app` | Not cataloged | `Microsoft.Web/staticSites` |
 | Azure / Compute | [Virtual machine](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.compute.vm` | Not cataloged | `Microsoft.Compute/virtualMachines`<br>`Microsoft.Compute/virtualMachineScaleSets` |
 | Azure / Compute | [Virtual machine infrastructure](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.compute.vm-infra` | Not cataloged | `Microsoft.Compute/availabilitySets`<br>`Microsoft.Compute/cloudServices`<br>`Microsoft.Compute/diskEncryptionSets`<br>`Microsoft.Compute/disks`<br>`Microsoft.Compute/galleries`<br>`Microsoft.VirtualMachineImages/imageTemplates`<br>`Microsoft.Compute/proximityPlacementGroups`<br>`Microsoft.Compute/restorePointCollections`<br>`Microsoft.Compute/snapshots`<br>`Microsoft.Maintenance/maintenanceConfigurations`<br>`Microsoft.Storage/storageAccounts`<br>`Microsoft.Compute/sshPublicKeys` |
 | Azure / Containers | [AKS cluster](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | `azure.containers.aks` | Not cataloged | `Microsoft.ContainerService/managedClusters`<br>`Microsoft.ContainerService/managedClusters/agentPools` |

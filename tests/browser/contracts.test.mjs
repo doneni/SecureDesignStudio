@@ -1795,7 +1795,7 @@ test("regression: catalog selector groups Microsoft, scopes Generic and discover
     assert.equal(await catalog.locator(".ps-catalog-row").count(), 29);
     await catalog.getByRole("button", { name: /Saved generic host/ }).waitFor();
     await selector.selectOption({ label: "Microsoft" });
-    assert.equal(await catalog.locator(".ps-catalog-row").count(), 168);
+    assert.equal(await catalog.locator(".ps-catalog-row").count(), 169);
     for (const id of ["Dataverse", "m365_copilot"]) {
       await catalog.getByRole("searchbox").fill(id);
       assert.ok(await catalog.locator(".ps-catalog-row").count() > 0, id);
@@ -1821,7 +1821,7 @@ test("usability: scoped catalogs support keyboard entry, focus return and narrow
       await catalog.waitFor();
       assert.equal(await catalog.getByRole("searchbox").evaluate(el => el === document.activeElement), true);
       await catalog.getByRole("combobox", { name: "Catalog", exact: true }).selectOption({ label });
-      assert.equal(await catalog.locator(".ps-catalog-row").count(), label === "Generic" ? 29 : 168);
+      assert.equal(await catalog.locator(".ps-catalog-row").count(), label === "Generic" ? 29 : 169);
       await page.keyboard.press("Escape");
       await until(() => model.evaluate(el => el === document.activeElement), "catalog focus returns to Model");
     }
@@ -1832,7 +1832,7 @@ test("usability: scoped catalogs support keyboard entry, focus return and narrow
     await catalog.getByRole("combobox", { name: "Catalog", exact: true }).selectOption({ label: "Generic" });
     assert.equal(await catalog.locator(".ps-catalog-row").count(), 29);
     await catalog.getByRole("combobox", { name: "Catalog", exact: true }).selectOption({ label: "Microsoft" });
-    assert.equal(await catalog.locator(".ps-catalog-row").count(), 168);
+    assert.equal(await catalog.locator(".ps-catalog-row").count(), 169);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await catalog.getByRole("button", { name: "Close", exact: true }).click();
   });
