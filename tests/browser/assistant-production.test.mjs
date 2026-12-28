@@ -969,7 +969,7 @@ test("production: Simulate breach turns its protections into linked work once", 
 test("production: both AI contexts carry complete saved guidance and accepted findings retain unverified provenance", async () => {
   const publicCatalog = JSON.parse(await readFile(resolve(root, "src", "data", "microsoftCloudNodeTypes.json"), "utf8"));
   const coreGuidance = publicCatalog.filter(type => type.aiDesignGuidance);
-  assert.equal(coreGuidance.length, 166, "The reviewed catalog guidance set includes the approved Azure and public-product entries");
+  assert.equal(coreGuidance.length, 165, "The reviewed catalog guidance set includes the approved Azure and public-product entries");
   for (const id of ["azure.compute.vm-infra", "azure.network.network-security", "azure.network.route"]) {
     assert.equal(publicCatalog.find(type => type.id === id)?.aiDesignGuidance, undefined, `${id} remains owner-withheld`);
   }

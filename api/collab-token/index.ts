@@ -20,7 +20,7 @@ try {
 import { DefaultAzureCredential } from "@azure/identity";
 import { WebPubSubServiceClient } from "@azure/web-pubsub";
 
-// We authenticate to Web Pub/Sub via Azure AD using the SWA's
+// We authenticate to Web Pub/Sub via Azure AD using the API host's
 // system-assigned managed identity (granted "Web PubSub Service
 // Owner" on the resource). The subscription policy disables
 // access-key-based auth ("disableLocalAuth: true"), so JWTs signed
@@ -98,7 +98,7 @@ const httpTrigger: AzureFunction = async function (
       headers: CORS_HEADERS,
       body: {
         error:
-          "Server is not configured for collaboration. Set WEB_PUBSUB_ENDPOINT (and grant the SWA's managed identity 'Web PubSub Service Owner') in the application settings.",
+          "Server is not configured for collaboration. Set WEB_PUBSUB_ENDPOINT (and grant the API host's managed identity 'Web PubSub Service Owner') in the application settings.",
       },
     };
     return;
@@ -114,11 +114,11 @@ const httpTrigger: AzureFunction = async function (
     return;
   }
 
-  // Identify the caller from the SWA-managed principal header when
+  // Identify the caller from the host-managed principal header when
   // available so messages from this connection are attributable. Falls
-  // back to a random userId for anonymous SWAs and for cross-origin
+  // back to a random userId for anonymous hosts and for cross-origin
   // callers (single-file build, third-party hosts) that don't have
-  // access to the SWA principal cookie.
+  // access to the host's principal cookie.
   let userId: string | undefined;
   const principalHeader = req.headers["x-ms-client-principal"];
   if (typeof principalHeader === "string" && principalHeader.length > 0) {

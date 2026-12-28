@@ -19,7 +19,7 @@ three ways:
   in browser storage only.
 - **Standalone:** one self-contained HTML file (`dist-single/index.html`, or a
   model exported as application HTML) opened from disk.
-- **Hosted (optional):** an Azure Static Web App (SWA) with three Azure Functions:
+- **Hosted (optional):** an explicitly configured application host with three Azure Functions:
   `api/collab-token`, `api/design-assistant` and `api/ado-work-items`.
 
 Connected features are off by default and need explicit configuration:
@@ -39,7 +39,7 @@ does not enable the ADO relay, AI or collaboration.
 | Caller ADO access token and work items | A confirmed submission writes reviewed model content to the user's chosen ADO project |
 | The user's machine (files, shell, credentials) | Reachable only if the local AI bridge or a CLI escapes its isolation |
 | Integrity of exported artifacts | Reports and TM7/VSDX files are shared with reviewers who trust them |
-| Hosted Azure resources and identities | Web PubSub, Azure OpenAI and the SWA managed identity |
+| Hosted Azure resources and identities | Web PubSub, Azure OpenAI and the API host's managed identity |
 | Build output and dependencies | What users actually run; the dev server is the end-user runtime |
 
 ## Trust boundaries
@@ -49,7 +49,7 @@ does not enable the ADO relay, AI or collaboration.
 | TB1 | Browser app ↔ model files and libraries | Any imported file: `.tma`, `.tm7`, `.tmc`, `.pmexp`, scenario JSON, custom libraries |
 | TB2 | Browser app ↔ collaboration peers via Azure Web PubSub | Other room members and the relay service |
 | TB3 | Local AI bridge on the Vite dev server ↔ browser pages and the `claude`/`codex` CLIs | Other web origins, other local processes, model text acting as a prompt, CLI output |
-| TB4 | Hosted SWA and its API ↔ the internet | Anonymous and signed-in callers |
+| TB4 | Hosted application and its API ↔ the internet | Anonymous and signed-in callers |
 | TB5 | SDS ↔ readers of exported artifacts | Wherever a report, standalone HTML, `.tm7` or `.vsdx` ends up |
 | TB6 | Source and dependencies ↔ the build | npm packages, GitHub Actions, contributors |
 
@@ -64,7 +64,7 @@ does not enable the ADO relay, AI or collaboration.
 | `POST`/`GET /api/design-assistant` on the dev server (AI mode only) | TB3 | Browser pages and local processes |
 | CLI stdout and event stream | TB3 | The provider's model response |
 | `GET /api/collab-token` | TB4 | Anyone on the internet (anonymous) |
-| `POST /api/design-assistant` (hosted) | TB4 | SWA-authenticated users |
+| `POST /api/design-assistant` (hosted) | TB4 | Users authenticated by the hosting layer |
 | `POST /api/ado-work-items` (explicit local ADO or hosted mode) | TB3, TB4 | Same-origin callers presenting their own ADO bearer token |
 | Exported HTML report, standalone HTML, `.tm7`, `.vsdx`, PNG | TB5 | Recipients opening them |
 | `npm ci` and the CI workflow | TB6 | Package registry and Actions marketplace |
@@ -115,14 +115,14 @@ the selected local provider through `api/design-assistant/localProviders.ts`.
 | Info disclosure | Debug logs keep model content | Off by default. `SDS_AI_DEBUG=1` writes a temp file with mode `0600`; content is logged only with `SDS_AI_DEBUG_CONTENT=1` | The bridge does not delete the log file |
 | Tampering, EoP | Vite dev-server advisories | Vite 8.3.5 (#22); CI audits all app dependencies | None known (S2 fixed) |
 
-### TB4: hosted Static Web App and API
+### TB4: hosted application and API
 
 | STRIDE | Threat | Mitigation in place | Residual |
 |---|---|---|---|
-| Spoofing, EoP | Anyone uses the hosted assistant | SWA route allows only the `authenticated` role. The function calls Azure OpenAI with `DefaultAzureCredential`, so no key reaches the browser. Hosted requests may use only the `azure` provider | Function `authLevel` is `anonymous`; protection relies on the SWA route rule |
-| Spoofing, Tampering, Info disclosure | A caller submits work to ADO or sends its token to another host | The hosted relay is default-off, requires same-origin HTTPS and a caller bearer token, validates destinations and drafts, and forwards only to the fixed ADO Services host with redirects rejected. Local ADO additionally requires exact loopback Host, Origin and socket checks; no service identity or retry is used | SWA permits anonymous routing; ADO authorizes the caller token. Local non-browser processes can forge Origin. Reconcile ambiguous creation results before retrying |
+| Spoofing, EoP | Anyone uses the hosted assistant | The hosting route allows only the `authenticated` role. The function calls Azure OpenAI with `DefaultAzureCredential`, so no key reaches the browser. Hosted requests may use only the `azure` provider | Function `authLevel` is `anonymous`; protection relies on the hosting route rule |
+| Spoofing, Tampering, Info disclosure | A caller submits work to ADO or sends its token to another host | The hosted relay is default-off, requires same-origin HTTPS and a caller bearer token, validates destinations and drafts, and forwards only to the fixed ADO Services host with redirects rejected. Local ADO additionally requires exact loopback Host, Origin and socket checks; no service identity or retry is used | The host permits anonymous routing; ADO authorizes the caller token. Local non-browser processes can forge Origin. Reconcile ambiguous creation results before retrying |
 | Spoofing, DoS | Anyone gets a collaboration token | Room IDs must match `^[A-Za-z0-9_-]{6,64}$`; tokens grant join and send for one group and expire after 60 minutes | Anonymous, CORS `*`, no rate limit, `err.message` returned to the caller (S8) |
-| Tampering, Info disclosure | Clickjacking, MIME sniffing, injected script on the hosted app | `staticwebapp.config.json` sends a CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src`/`base-uri 'none'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The standalone build carries a meta CSP that pins its inline script by SHA-256 | `connect-src` allows any `https:`/`wss:` because endpoints are configured per deployment. The Vite dev server used by `npm run dev` has no CSP (S6 fixed for hosted and standalone) |
+| Tampering, Info disclosure | Clickjacking, MIME sniffing, injected script on the hosted app | The hosting configuration sends a CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src`/`base-uri 'none'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The standalone build carries a meta CSP that pins its inline script by SHA-256 | `connect-src` allows any `https:`/`wss:` because endpoints are configured per deployment. The Vite dev server used by `npm run dev` has no CSP (S6 fixed for hosted and standalone) |
 | EoP | Vulnerable API dependency | `@azure/identity` 4.14.1 (#24) brings a fixed `@azure/msal-node` (GHSA-xcx6-jx8p-x3h5). CI audits API production dependencies | None known (S3 fixed) |
 | Info disclosure | Secrets committed | `api/local.settings.json` and `.env*` are ignored; only a template is tracked | Ignore rules do not scan history or prevent deliberate secret commits; maintainers must review committed material |
 
@@ -165,7 +165,7 @@ the selected local provider through `api/design-assistant/localProviders.ts`.
 | S3 | Low | Fixed on `main` (#24): `@azure/identity` 4.14.1 |
 | S4 | Low | Fixed: string and number checks across `normalizeDoc`, top-level error boundary; regression tests. In a standalone file the embedded model loads before autosave, so Discard can't remove a bad embedded model |
 | S5 | Low | Open |
-| S6 | Low | Fixed for hosted SWA (headers) and standalone (hashed meta CSP); dev server has none |
+| S6 | Low | Fixed for hosted application (headers) and standalone (hashed meta CSP); dev server has none |
 | S7 | Low | Fixed: every `<` in the embedded model is escaped; regression test |
 | S8 | Low | Open, **owner decision** (below) |
 | S9 | Info | Partly fixed: positions, sizes and timestamps must be finite numbers (with S4). Prototype keys and import size cap open |

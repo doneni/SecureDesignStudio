@@ -70,7 +70,7 @@ function sameOrigin(req: HttpRequest, local: boolean): boolean {
     const protocol = header(req, "x-forwarded-proto") ?? requestUrl.protocol.replace(":", "");
     if (protocol !== "https") return false;
     const site = header(req, "sec-fetch-site");
-    // SWA supplies the external host through its proxy. These headers are only
+    // The hosting proxy supplies the external host. These headers are only
     // compared to Origin, never used to route an outbound request or grant ADO access.
     return parsedOrigin.host === expectedHost.toLowerCase() && (!site || site === "same-origin");
   } catch {

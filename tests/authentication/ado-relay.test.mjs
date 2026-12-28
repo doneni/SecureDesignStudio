@@ -249,7 +249,7 @@ test("ADO relay expands saved inventory/reviewer and individual severity for bot
   }
 });
 
-test("ADO relay enforces same-origin HTTPS, including SWA forwarded host, without host-based routing", async () => {
+test("ADO relay enforces same-origin HTTPS, including proxy-forwarded host, without host-based routing", async () => {
   const base = request();
   for (const changes of [
     { origin: undefined }, { origin: "null" }, { origin: "https://other.example" },
