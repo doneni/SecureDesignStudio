@@ -102,6 +102,10 @@ export function ChangesPanel({ embedded = false }: { embedded?: boolean }) {
     return m;
   }, [diffChanges]);
 
+  if (categoryFilter !== "all" && !counts.has(categoryFilter)) {
+    setCategoryFilter("all");
+  }
+
   const navigate = (c: ChangeItem, trigger: HTMLButtonElement, continueVisit = false, openProperties = false) => {
     const t = c.target;
     if (!t) return;

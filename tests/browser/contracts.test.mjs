@@ -325,6 +325,44 @@ test("regression: exact review target and Back retain the originating context", 
   });
 });
 
+test("regression: replacing a comparison falls back to All when the selected category disappears", async () => {
+  await harness.run("Changes category fallback", async ({ page }) => {
+    const compare = async previous => {
+      await page.locator("#ps-file-compare-input").setInputFiles({
+        name: "previous.tma", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(previous)),
+      });
+    };
+    const panel = page.locator(".ps-diff-panel");
+    const previous = modelFixture();
+    previous.doc.scenarios[0].name = "Earlier scenario";
+    previous.doc.edges[0].title = "Earlier call";
+    await compare(previous);
+    const scenarios = panel.getByRole("tab", { name: "Scenarios (1)" });
+    await scenarios.click();
+    const search = panel.getByRole("searchbox");
+    await search.fill("Renamed");
+
+    previous.doc.scenarios[0].name = "Another scenario";
+    await compare(previous);
+    await panel.getByText(/Another scenario/).waitFor();
+    assert.equal(await scenarios.getAttribute("aria-selected"), "true");
+
+    previous.doc.scenarios[0].name = modelFixture().doc.scenarios[0].name;
+    await compare(previous);
+    await scenarios.waitFor({ state: "detached" });
+    const all = panel.getByRole("tab", { name: /^All \(/ });
+    await until(async () => (await all.getAttribute("aria-selected")) === "true", "All selected after category removal");
+    assert.equal(await search.inputValue(), "Renamed");
+    await panel.getByText(/Earlier call/).waitFor();
+
+    previous.doc.scenarios[0].name = "Returning scenario";
+    await compare(previous);
+    await panel.getByText(/Returning scenario/).waitFor();
+    assert.equal(await all.getAttribute("aria-selected"), "true");
+    await panel.getByText(/Earlier call/).waitFor();
+  });
+});
+
 test("usability: exact review double-clicks, popup focus, dismiss and compact return strip", async () => {
   await harness.run("usability: exact review navigation presentations", async ({ page, context, observations }) => {
     await settleNavigationNodes(page);
